@@ -1,0 +1,101 @@
+import type { Bar } from './types';
+
+export interface CsvParseResult {
+  bars: Bar[];
+  skipped: { line: number; reason: string }[];
+}
+
+type Column = 'date' | 'open' | 'high' | 'low' | 'close' | 'volume' | 'amount';
+
+const HEADER_ALIASES: Record<Column, string[]> = {
+  date: ['date', '日期', '交易日期', 'trade_date', 'time', '时间'],
+  open: ['open', '开盘', '开盘价'],
+  high: ['high', '最高', '最高价'],
+  low: ['low', '最低', '最低价'],
+  close: ['close', '收盘', '收盘价'],
+  volume: ['volume', 'vol', '成交量'],
+  amount: ['amount', '成交额', '成交金额'],
+};
+
+const DEFAULT_ORDER: Column[] = ['date', 'open', 'high', 'low', 'close', 'volume', 'amount'];
+const REQUIRED: Column[] = ['date', 'open', 'high', 'low', 'close', 'volume'];
+
+function normalizeDate(raw: string): string | null {
+  const text = raw.trim().split(/[ T]/)[0] ?? '';
+  const m = /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})$/.exec(text);
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+function splitLine(line: string): string[] {
+  const delimiter = line.includes('\t') ? '\t' : line.includes(';') && !line.includes(',') ? ';' : ',';
+  return line.split(delimiter).map((cell) => cell.trim().replace(/^"(.*)"$/, '$1').trim());
+}
+
+/**
+ * Parse daily bars from CSV text.
+ *
+ * With a header row, columns are matched by name (English or Chinese). Without
+ * one, the order date,open,high,low,close,volume[,amount] is assumed. Invalid
+ * rows are skipped and reported; rows are returned sorted by date with the
+ * last occurrence of a duplicated date winning.
+ */
+export function parseCsvBars(text: string): CsvParseResult {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const skipped: CsvParseResult['skipped'] = [];
+  const byDate = new Map<string, Bar>();
+  let mapping: Partial<Record<Column, number>> | null = null;
+
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!;
+    if (line.trim() === '') continue;
+    const cells = splitLine(line);
+
+    if (mapping === null) {
+      const lower = cells.map((c) => c.toLowerCase());
+      const found: Partial<Record<Column, number>> = {};
+      for (const column of DEFAULT_ORDER) {
+        const at = lower.findIndex((cell) => HEADER_ALIASES[column].includes(cell));
+        if (at >= 0) found[column] = at;
+      }
+      if (Object.keys(found).length > 0) {
+        const absent = REQUIRED.filter((column) => found[column] === undefined);
+        if (absent.length > 0) {
+          return { bars: [], skipped: [{ line: index + 1, reason: `missing columns: ${absent.join(', ')}` }] };
+        }
+        mapping = found;
+        continue;
+      }
+      mapping = Object.fromEntries(DEFAULT_ORDER.map((column, i) => [column, i]));
+    }
+
+    const cell = (column: Column): string => {
+      const at = mapping![column];
+      return at === undefined ? '' : (cells[at] ?? '');
+    };
+    const num = (column: Column): number => (cell(column) === '' ? NaN : Number(cell(column).replace(/,/g, '')));
+
+    const date = normalizeDate(cell('date'));
+    if (!date) {
+      skipped.push({ line: index + 1, reason: 'invalid date' });
+      continue;
+    }
+    const [open, high, low, close, volume] = [num('open'), num('high'), num('low'), num('close'), num('volume')];
+    if (![open, high, low, close, volume].every(Number.isFinite)) {
+      skipped.push({ line: index + 1, reason: 'non-numeric value' });
+      continue;
+    }
+    if (open <= 0 || close <= 0 || low <= 0 || volume < 0 || high < Math.max(open, close) || low > Math.min(open, close)) {
+      skipped.push({ line: index + 1, reason: 'inconsistent OHLCV values' });
+      continue;
+    }
+    const amount = num('amount');
+    byDate.set(date, { date, open, high, low, close, volume, ...(Number.isFinite(amount) ? { amount } : {}) });
+  }
+
+  const bars = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return { bars, skipped };
+}

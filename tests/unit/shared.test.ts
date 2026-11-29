@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { parseCsvBars } from '../../src/shared/csv';
+import { isInPreCloseWindow, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed } from '../../src/shared/preclose';
+import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/shared/settings';
+import { kindOf, normalizeSymbol, priceLimit } from '../../src/shared/symbols';
+import type { Bar, Quote } from '../../src/shared/types';
+
+describe('China time and the pre-close window', () => {
+  // 2026-11-27 is a Friday; 06:45 UTC is 14:45 in China.
+  const friday = toChinaTime(new Date('2026-11-27T06:45:00Z'));
+
+  it('converts instants to China date, minutes and weekday', () => {
+    expect(friday).toEqual({ date: '2026-11-27', minutes: 14 * 60 + 45, weekday: 5 });
+    expect(toChinaTime(new Date('2026-11-27T17:00:00Z'))).toMatchObject({ date: '2026-11-28', minutes: 60, weekday: 6 });
+  });
+
+  it('parses HH:mm strictly', () => {
+    expect(parseHHmm('14:30')).toBe(870);
+    expect(parseHHmm('24:00')).toBeNull();
+    expect(parseHHmm('9:30')).toBeNull();
+  });
+
+  it('is inside the default window at 14:45 on a weekday, inclusive of both ends', () => {
+    expect(isInPreCloseWindow(friday, '14:30', '15:00')).toBe(true);
+    expect(isInPreCloseWindow({ ...friday, minutes: 870 }, '14:30', '15:00')).toBe(true);
+    expect(isInPreCloseWindow({ ...friday, minutes: 900 }, '14:30', '15:00')).toBe(true);
+    expect(isInPreCloseWindow({ ...friday, minutes: 869 }, '14:30', '15:00')).toBe(false);
+    expect(isInPreCloseWindow({ ...friday, minutes: 901 }, '14:30', '15:00')).toBe(false);
+  });
+
+  it('is never inside the window on weekends or with a malformed window', () => {
+    expect(isInPreCloseWindow({ ...friday, weekday: 6 }, '14:30', '15:00')).toBe(false);
+    expect(isInPreCloseWindow({ ...friday, weekday: 0 }, '14:30', '15:00')).toBe(false);
+    expect(isInPreCloseWindow(friday, '15:00', '14:30')).toBe(false);
+    expect(isInPreCloseWindow(friday, 'bad', '15:00')).toBe(false);
+  });
+
+  it('counts trading minutes across the lunch break', () => {
+    const at = (h: number, m: number) => tradingMinutesElapsed(h * 60 + m);
+    expect([at(9, 0), at(9, 30), at(10, 30), at(11, 30), at(12, 15), at(13, 0), at(14, 30), at(15, 0), at(18, 0)]).toEqual([
+      0, 0, 60, 120, 120, 120, 210, 240, 240,
+    ]);
+  });
+});
+
+describe('mergeLiveBar', () => {
+  const bars: Bar[] = [
+    { date: '2026-11-25', open: 10, high: 11, low: 9, close: 10, volume: 1000 },
+    { date: '2026-11-26', open: 10, high: 12, low: 10, close: 11, volume: 1200 },
+  ];
+  const quote = (time: string, patch: Partial<Quote> = {}): Quote => ({
+    symbol: 'SH600000', name: 'x', price: 11.5, prevClose: 11, open: 11.1, high: 11.8, low: 11, volume: 700, amount: 7000,
+    change: 0.5, changePct: 4.55, time, source: 'eastmoney', stale: false, ...patch,
+  });
+
+  it('appends a provisional bar with volume scaled to a full session', () => {
+    const merged = mergeLiveBar(bars, quote('2026-11-27T14:30:00+08:00'));
+    expect(merged.provisional).toBe(true);
+    expect(merged.volumeScale).toBeCloseTo(240 / 210, 12);
+    expect(merged.bars).toHaveLength(3);
+    expect(merged.bars[2]).toMatchObject({ date: '2026-11-27', open: 11.1, high: 11.8, low: 11, close: 11.5 });
+    expect(merged.bars[2]!.volume).toBeCloseTo(800, 9);
+    expect(bars).toHaveLength(2);
+  });
+
+  it('replaces an existing bar for the same date', () => {
+    const merged = mergeLiveBar(bars, quote('2026-11-26T14:45:00+08:00'));
+    expect(merged.bars).toHaveLength(2);
+    expect(merged.bars[1]!.close).toBe(11.5);
+  });
+
+  it('keeps the final daily bar once the session is over', () => {
+    const merged = mergeLiveBar(bars, quote('2026-11-26T15:00:03+08:00'));
+    expect(merged).toMatchObject({ provisional: false, volumeScale: 1 });
+    expect(merged.bars).toEqual(bars);
+  });
+
+  it('ignores quotes that are older, pre-open, missing or priceless', () => {
+    for (const q of [
+      quote('2026-11-25T14:45:00+08:00'),
+      quote('2026-11-27T09:15:00+08:00'),
+      quote('2026-11-27T14:45:00+08:00', { price: 0 }),
+      quote('not a date'),
+      undefined,
+    ]) {
+      expect(mergeLiveBar(bars, q).bars).toEqual(bars);
+    }
+  });
+});
+
+describe('parseCsvBars', () => {
+  it('reads a headerless file in the default column order', () => {
+    const { bars, skipped } = parseCsvBars('2024-01-03,10,11,9,10.5,1000\n2024-01-02,9,10,8,10,900,12345\n');
+    expect(skipped).toEqual([]);
+    expect(bars.map((b) => b.date)).toEqual(['2024-01-02', '2024-01-03']);
+    expect(bars[0]).toEqual({ date: '2024-01-02', open: 9, high: 10, low: 8, close: 10, volume: 900, amount: 12345 });
+    expect(bars[1]).not.toHaveProperty('amount');
+  });
+
+  it('maps Chinese headers in any order and accepts a BOM and compact dates', () => {
+    const { bars } = parseCsvBars('\uFEFF日期,收盘,开盘,最高,最低,成交量\r\n20240102,10,9,10,8,900\r\n2024/1/3,10.5,10,11,9,1000\r\n');
+    expect(bars).toEqual([
+      { date: '2024-01-02', open: 9, high: 10, low: 8, close: 10, volume: 900 },
+      { date: '2024-01-03', open: 10, high: 11, low: 9, close: 10.5, volume: 1000 },
+    ]);
+  });
+
+  it('skips and reports bad rows', () => {
+    const { bars, skipped } = parseCsvBars(
+      ['date,open,high,low,close,volume', '2024-02-30,1,1,1,1,1', '2024-01-02,a,1,1,1,1', '2024-01-03,10,9,8,10,5', '2024-01-04,10,11,9,10,5'].join('\n'),
+    );
+    expect(bars).toHaveLength(1);
+    expect(skipped).toEqual([
+      { line: 2, reason: 'invalid date' },
+      { line: 3, reason: 'non-numeric value' },
+      { line: 4, reason: 'inconsistent OHLCV values' },
+    ]);
+  });
+
+  it('rejects a header that lacks required columns', () => {
+    const { bars, skipped } = parseCsvBars('date,close\n2024-01-02,10\n');
+    expect(bars).toEqual([]);
+    expect(skipped[0]!.reason).toContain('open');
+  });
+
+  it('lets the last duplicate of a date win', () => {
+    const { bars } = parseCsvBars('2024-01-02,9,10,8,10,900\n2024-01-02,9,10,8,9.5,950\n');
+    expect(bars).toHaveLength(1);
+    expect(bars[0]!.close).toBe(9.5);
+  });
+});
+
+describe('sanitizeSettings', () => {
+  it('returns defaults for junk input', () => {
+    expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings('nope')).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('applies a partial patch on top of the current settings', () => {
+    const current = { ...DEFAULT_SETTINGS, horizon: 10, theme: 'dark' as const };
+    const next = sanitizeSettings({ preClose: { enabled: true, start: '14:40' } }, current);
+    expect(next.horizon).toBe(10);
+    expect(next.theme).toBe('dark');
+    expect(next.preClose).toEqual({ enabled: true, start: '14:40', end: '15:00', target: 'nextClose' });
+  });
+
+  it('rejects invalid values', () => {
+    const next = sanitizeSettings({
+      horizon: 7,
+      theme: 'neon',
+      refreshSeconds: 1,
+      update: { channel: 'nightly' },
+      preClose: { start: '15:30', end: '14:00', target: 'x' },
+      providerPriority: ['tencent', 'evil', 'tencent'],
+    });
+    expect(next.horizon).toBe(DEFAULT_SETTINGS.horizon);
+    expect(next.theme).toBe('system');
+    expect(next.refreshSeconds).toBe(5);
+    expect(next.update.channel).toBe('latest');
+    expect(next.preClose).toEqual(DEFAULT_SETTINGS.preClose);
+    expect(next.providerPriority).toEqual(['tencent', 'eastmoney', 'csv']);
+  });
+});
+
+describe('symbols', () => {
+  it('normalises common input formats', () => {
+    expect(normalizeSymbol('600519')).toBe('SH600519');
+    expect(normalizeSymbol('sz000001')).toBe('SZ000001');
+    expect(normalizeSymbol('300750.SZ')).toBe('SZ300750');
+    expect(normalizeSymbol('sh.000001')).toBe('SH000001');
+    expect(normalizeSymbol('12345')).toBeNull();
+    expect(normalizeSymbol('AAPL')).toBeNull();
+  });
+
+  it('tells indices from stocks by market prefix', () => {
+    expect(kindOf('SH000001')).toBe('index');
+    expect(kindOf('SZ000001')).toBe('stock');
+    expect(kindOf('SZ399006')).toBe('index');
+  });
+
+  it('knows board price limits', () => {
+    expect(priceLimit('SH600519')).toBe(0.1);
+    expect(priceLimit('SH688981')).toBe(0.2);
+    expect(priceLimit('SZ300750')).toBe(0.2);
+    expect(priceLimit('SZ000004', '*ST国华')).toBe(0.05);
+    expect(priceLimit('SH000300')).toBeNull();
+  });
+});
