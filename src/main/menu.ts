@@ -18,7 +18,18 @@ export function installMenu(options: { devTools: boolean }): void {
   const template: MenuItemConstructorOptions[] = [
     {
       label: process.platform === 'darwin' ? t('app.name') : t('main.menu.app'),
-      submenu: [{ role: 'quit', label: t('main.menu.quit') }],
+      submenu:
+        process.platform === 'darwin'
+          ? [
+              { role: 'about' },
+              { type: 'separator' },
+              { role: 'hide' },
+              { role: 'hideOthers' },
+              { role: 'unhide' },
+              { type: 'separator' },
+              { role: 'quit', label: t('main.menu.quit') },
+            ]
+          : [{ role: 'quit', label: t('main.menu.quit') }],
     },
     {
       label: t('main.menu.edit'),

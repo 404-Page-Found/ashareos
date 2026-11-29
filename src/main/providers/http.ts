@@ -13,6 +13,9 @@ const isAllowed = (url: string): boolean => {
   }
 };
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 5;
+
 export interface HttpClientOptions {
   /** When true every request fails immediately with an `offline` error. */
   offline?: boolean;
@@ -32,22 +35,34 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     async getText(url, { encoding = 'utf-8' } = {}) {
       if (offline) throw new ProviderError('offline', 'offline mode');
       if (!isAllowed(url)) throw new ProviderError('unsupported', `host not allowed: ${url}`);
-      let response: Response;
+      const signal = AbortSignal.timeout(timeoutMs);
+      const headers = { 'User-Agent': userAgent, Accept: '*/*' };
       try {
-        response = await fetchImpl(url, {
-          headers: { 'User-Agent': userAgent, Accept: '*/*' },
-          signal: AbortSignal.timeout(timeoutMs),
-          credentials: 'omit',
-        });
+        // Redirects are followed by hand so every destination is checked before it is requested.
+        let current = url;
+        let response = await fetchImpl(current, { headers, signal, credentials: 'omit', redirect: 'manual' });
+        for (let hops = 0; REDIRECT_STATUSES.has(response.status) && response.headers.get('location'); hops++) {
+          if (hops >= MAX_REDIRECTS) throw new ProviderError('http', 'too many redirects');
+          current = resolveLocation(response.headers.get('location')!, current);
+          if (!isAllowed(current)) throw new ProviderError('http', 'redirected to a host outside the allowlist');
+          response = await fetchImpl(current, { headers, signal, credentials: 'omit', redirect: 'manual' });
+        }
+        if (!response.ok) throw new ProviderError('http', `HTTP ${response.status}`);
+        return new TextDecoder(encoding).decode(await response.arrayBuffer());
       } catch (error) {
+        if (error instanceof ProviderError) throw error;
         const name = error instanceof Error ? error.name : '';
         if (name === 'TimeoutError' || name === 'AbortError') throw new ProviderError('timeout', `timed out after ${timeoutMs} ms`);
         throw new ProviderError('offline', error instanceof Error ? error.message : 'network error');
       }
-      if (response.url && !isAllowed(response.url)) throw new ProviderError('http', 'redirected to a host outside the allowlist');
-      if (!response.ok) throw new ProviderError('http', `HTTP ${response.status}`);
-      const buffer = await response.arrayBuffer();
-      return new TextDecoder(encoding).decode(buffer);
     },
   };
+}
+
+function resolveLocation(location: string, base: string): string {
+  try {
+    return new URL(location, base).toString();
+  } catch {
+    throw new ProviderError('http', 'invalid redirect location');
+  }
 }

@@ -65,13 +65,27 @@ export interface WallTime {
   second: number;
 }
 
-/** The instant at which clocks in `timeZone` show `wall`. */
+/** The instant at which clocks in `timeZone` show `wall`; NaN for impossible wall times (e.g. Feb 30). */
 export function wallTimeToInstant(wall: WallTime, timeZone: string): Date {
   const asUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
   if (Number.isNaN(asUtc)) return new Date(NaN);
-  const p = zonedParts(new Date(asUtc), timeZone);
-  const offset = Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - asUtc;
-  return new Date(asUtc - offset);
+  const check = new Date(asUtc);
+  if (
+    check.getUTCFullYear() !== wall.year ||
+    check.getUTCMonth() !== wall.month - 1 ||
+    check.getUTCDate() !== wall.day ||
+    check.getUTCHours() !== wall.hour ||
+    check.getUTCMinutes() !== wall.minute ||
+    check.getUTCSeconds() !== wall.second
+  ) {
+    return new Date(NaN);
+  }
+  const offsetAt = (ms: number): number => {
+    const p = zonedParts(new Date(ms), timeZone);
+    return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - ms;
+  };
+  const first = asUtc - offsetAt(asUtc);
+  return new Date(asUtc - offsetAt(first));
 }
 
 /** Parse "HH:mm" into minutes since midnight; null when malformed. */
@@ -153,27 +167,28 @@ export interface LiveMerge {
 /**
  * Merge the latest quote into daily bars as the current session's bar.
  *
- * The quote replaces the last bar when both are for the same date and is
- * appended when it is newer. Mid-session volume is scaled to a full-session
- * estimate (× 240 / elapsed minutes) so volume-based indicators stay
- * comparable with completed days. A quote older than the last bar, far newer
+ * Only a quote for today (China time) that is newer than the last bar is used,
+ * and it is appended, so completed bars are never replaced. Mid-session volume
+ * is scaled to a full-session estimate (× 240 / elapsed minutes) so
+ * volume-based indicators stay comparable with completed days. A stale quote,
+ * a quote from another day, one not newer than the last bar, one far newer
  * than it (the history is out of date, so a live bar would sit after a gap),
  * or with a non-positive price, leaves the series unchanged.
  */
-export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined): LiveMerge {
+export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now: Date): LiveMerge {
   const unchanged: LiveMerge = { bars: bars.slice(), provisional: false, volumeScale: 1 };
-  if (!quote || !(quote.price > 0)) return unchanged;
+  if (!quote || quote.stale || !(quote.price > 0)) return unchanged;
   const instant = new Date(quote.time);
   if (Number.isNaN(instant.getTime())) return unchanged;
   const at = toChinaTime(instant);
+  if (at.date !== toChinaTime(now).date) return unchanged;
   const last = bars[bars.length - 1];
-  if (last && at.date < last.date) return unchanged;
+  if (last && at.date <= last.date) return unchanged;
   if (last && daysBetween(last.date, at.date) > MAX_LIVE_GAP_DAYS) return unchanged;
 
   const elapsed = tradingMinutesElapsed(at.minutes);
   if (elapsed <= 0) return unchanged;
   const volumeScale = elapsed < SESSION_MINUTES ? SESSION_MINUTES / elapsed : 1;
-  if (volumeScale === 1 && last && last.date === at.date) return unchanged;
 
   const open = quote.open > 0 ? quote.open : quote.price;
   const live: Bar = {
@@ -185,7 +200,5 @@ export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined): Li
     volume: quote.volume * volumeScale,
     amount: quote.amount * volumeScale,
   };
-  const merged = last && last.date === at.date ? bars.slice(0, -1) : bars.slice();
-  merged.push(live);
-  return { bars: merged, provisional: true, volumeScale };
+  return { bars: [...bars, live], provisional: true, volumeScale };
 }

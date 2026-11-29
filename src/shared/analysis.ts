@@ -48,7 +48,7 @@ export function analyse(input: AnalysisInput): Analysis {
   // The pre-close window and volume scaling are defined on the A-share session.
   const supported = isAShare(input.symbol);
   const enabled = settings.preClose.enabled && supported;
-  const merge = enabled ? mergeLiveBar(completed, input.quote) : null;
+  const merge = enabled ? mergeLiveBar(completed, input.quote, input.now) : null;
   const bars = merge ? merge.bars : completed;
   const horizon = enabled ? 1 : settings.horizon;
   const targetKind: TargetKind = enabled && settings.preClose.target === 'nextRange' ? 'range' : 'close';

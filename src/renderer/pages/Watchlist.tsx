@@ -5,7 +5,7 @@ import { priceDigits } from '../../shared/symbols';
 import type { SearchResult } from '../../shared/types';
 import { api } from '../api';
 import type { AppContext } from '../App';
-import { BarsGate, DataStatus, describeErrors, hasBars } from '../components/common';
+import { BarsGate, DataStatus, describeErrors, errorMessage, hasBars } from '../components/common';
 import { KlineChart } from '../components/KlineChart';
 import { changeClass, fmtPct, fmtPrice, fmtTime } from '../format';
 
@@ -34,26 +34,39 @@ export function WatchlistPage({ ctx }: { ctx: AppContext }) {
   };
 
   const add = async (symbol: string, name: string) => {
-    ctx.setWatchlist(await api.invoke('watchlist:add', symbol, name));
-    ctx.select(symbol);
+    try {
+      const list = await api.invoke('watchlist:add', symbol, name);
+      ctx.setWatchlist(list);
+      if (list.some((item) => item.symbol === symbol)) ctx.select(symbol);
+    } catch (error) {
+      setMessage({ tone: 'error', text: t('watchlist.actionFailed', { message: errorMessage(error) }) });
+    }
   };
 
   const remove = async (symbol: string) => {
-    ctx.setWatchlist(await api.invoke('watchlist:remove', symbol));
+    try {
+      ctx.setWatchlist(await api.invoke('watchlist:remove', symbol));
+    } catch (error) {
+      setMessage({ tone: 'error', text: t('watchlist.actionFailed', { message: errorMessage(error) }) });
+    }
   };
 
   const importCsv = async () => {
     if (!selected) return;
-    const result = await api.invoke('csv:import', selected.symbol);
-    if (result.status === 'cancelled') return;
-    if (result.status === 'imported') {
-      setMessage({
-        tone: 'ok',
-        text: t('watchlist.csvImported', { symbol: result.symbol, count: result.imported, skipped: result.skipped.length }),
-      });
-      ctx.reloadBars();
-    } else {
-      setMessage({ tone: 'error', text: t('watchlist.csvFailed', { message: result.message ?? t('watchlist.csvNoRows') }) });
+    try {
+      const result = await api.invoke('csv:import', selected.symbol);
+      if (result.status === 'cancelled') return;
+      if (result.status === 'imported') {
+        setMessage({
+          tone: 'ok',
+          text: t('watchlist.csvImported', { symbol: result.symbol, count: result.imported, skipped: result.skippedCount }),
+        });
+        ctx.reloadBars();
+      } else {
+        setMessage({ tone: 'error', text: t('watchlist.csvFailed', { message: result.message ?? t('watchlist.csvNoRows') }) });
+      }
+    } catch (error) {
+      setMessage({ tone: 'error', text: t('watchlist.csvFailed', { message: errorMessage(error) }) });
     }
   };
 
@@ -181,7 +194,7 @@ export function WatchlistPage({ ctx }: { ctx: AppContext }) {
         {hasBars(bars) && selected ? (
           <>
             <KlineChart name={selected.name} bars={bars.result.bars} digits={priceDigits(selected.symbol)} />
-            <DataStatus result={bars.result} />
+            <DataStatus result={bars.result} error={bars.error} />
           </>
         ) : (
           <BarsGate selected={selected} bars={bars} />

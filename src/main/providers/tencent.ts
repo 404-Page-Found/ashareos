@@ -64,39 +64,42 @@ function parseTimestamp(raw: string, timeZone: string): string | null {
  * in 万元 in field 37; Hong Kong and US lines carry the plain amount in 37.
  */
 export function parseTencentQuotes(text: string, symbols: string[]): Quote[] {
-  const wanted = new Map<string, string>();
+  const wanted = new Map<string, string[]>();
   for (const symbol of symbols) {
     const code = toTencentQuoteCode(symbol);
-    if (code) wanted.set(code, symbol);
+    if (code) wanted.set(code, [...(wanted.get(code) ?? []), symbol]);
   }
   const quotes: Quote[] = [];
   for (const match of text.matchAll(/v_([A-Za-z0-9._]+)="([^"]*)"/g)) {
-    const symbol = wanted.get(match[1]!);
+    const matched = wanted.get(match[1]!) ?? [];
     const fields = match[2]!.split('~');
-    if (!symbol || fields.length < 38) continue;
-    const time = parseTimestamp(fields[30] ?? '', QUOTE_TIME_ZONE[parseSymbol(symbol)!.market]!);
-    if (!time) continue;
-    let amount = finite(fields[37]);
-    if (isAShare(symbol)) {
-      const exact = finite((fields[35] ?? '').split('/')[2]);
-      amount = exact > 0 ? exact : amount * 10_000;
+    const price = finite(fields[3]);
+    if (matched.length === 0 || fields.length < 38 || !(price > 0)) continue;
+    for (const symbol of matched) {
+      const time = parseTimestamp(fields[30] ?? '', QUOTE_TIME_ZONE[parseSymbol(symbol)!.market]!);
+      if (!time) continue;
+      let amount = finite(fields[37]);
+      if (isAShare(symbol)) {
+        const exact = finite((fields[35] ?? '').split('/')[2]);
+        amount = exact > 0 ? exact : amount * 10_000;
+      }
+      quotes.push({
+        symbol,
+        name: fields[1] || symbol,
+        price,
+        prevClose: finite(fields[4]),
+        open: finite(fields[5]),
+        volume: finite(fields[6]),
+        change: finite(fields[31]),
+        changePct: finite(fields[32]),
+        high: finite(fields[33]),
+        low: finite(fields[34]),
+        amount,
+        time,
+        source: 'tencent',
+        stale: false,
+      });
     }
-    quotes.push({
-      symbol,
-      name: fields[1] || symbol,
-      price: finite(fields[3]),
-      prevClose: finite(fields[4]),
-      open: finite(fields[5]),
-      volume: finite(fields[6]),
-      change: finite(fields[31]),
-      changePct: finite(fields[32]),
-      high: finite(fields[33]),
-      low: finite(fields[34]),
-      amount,
-      time,
-      source: 'tencent',
-      stale: false,
-    });
   }
   return quotes;
 }
@@ -120,7 +123,7 @@ export function parseTencentBars(text: string, symbol: string): Bar[] {
   for (const row of rows) {
     if (!Array.isArray(row)) continue;
     const [date, open, close, high, low, volume] = row as unknown[];
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !(finite(close) > 0)) continue;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !(finite(open) > 0 && finite(high) > 0 && finite(low) > 0 && finite(close) > 0)) continue;
     bars.push({ date, open: finite(open), high: finite(high), low: finite(low), close: finite(close), volume: finite(volume) });
   }
   return bars;

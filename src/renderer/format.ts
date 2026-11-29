@@ -31,7 +31,8 @@ export function fmtCompact(value: number | undefined | null, digits = 2): string
   const sign = value < 0 ? '−' : '';
   if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)}${t('unit.yi')}`;
   if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(2)}${t('unit.wan')}`;
-  return `${sign}${abs.toFixed(digits)}`;
+  const text = abs.toFixed(digits);
+  return Number(text) === 0 ? text : `${sign}${text}`;
 }
 
 const timeFormat = new Intl.DateTimeFormat('zh-CN', {
@@ -57,7 +58,9 @@ const RATIO_PARAMS = new Set(['rsi', 'k', 'd', 'j', 'ratio', 'atrPct', 'obv', 'o
 /** Numbers quoted inside rule explanations; price-like values use `digits` decimals. */
 export function fmtParams(params: Record<string, number>, digits = 2): MessageParams {
   const out: MessageParams = {};
-  for (const [key, value] of Object.entries(params)) out[key] = fmtCompact(value, RATIO_PARAMS.has(key) ? 2 : digits);
+  for (const [key, value] of Object.entries(params)) {
+    out[key] = RATIO_PARAMS.has(key) ? fmtCompact(value, 2) : fmtFixed(value, digits);
+  }
   return out;
 }
 

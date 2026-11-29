@@ -15,7 +15,10 @@ export function useQuotes(symbols: readonly string[], refreshSeconds: number, re
   useEffect(() => {
     if (key === '') return;
     let cancelled = false;
+    let pending = false;
     const load = () => {
+      if (pending) return;
+      pending = true;
       api
         .invoke('data:quotes', key.split(','))
         .then((result) => {
@@ -23,6 +26,9 @@ export function useQuotes(symbols: readonly string[], refreshSeconds: number, re
         })
         .catch(() => {
           // Keep the previous quotes; the main process reports source failures inside the result.
+        })
+        .finally(() => {
+          pending = false;
         });
     };
     load();
@@ -33,7 +39,7 @@ export function useQuotes(symbols: readonly string[], refreshSeconds: number, re
     };
   }, [key, refreshSeconds, refreshKey]);
 
-  return key === '' ? null : (state?.result ?? null);
+  return key === '' || state?.key !== key ? null : state.result;
 }
 
 export interface BarsState {
@@ -55,7 +61,13 @@ export function useBars(symbol: string | null, refreshKey: string): BarsState {
           if (!cancelled) setState({ symbol, result, error: null });
         })
         .catch((error: unknown) => {
-          if (!cancelled) setState({ symbol, result: null, error: errorMessage(error) });
+          if (!cancelled) {
+            setState((previous) => ({
+              symbol,
+              result: previous?.symbol === symbol ? previous.result : null,
+              error: errorMessage(error),
+            }));
+          }
         });
     };
     load();

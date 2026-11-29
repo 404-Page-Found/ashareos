@@ -46,10 +46,14 @@ export function splitSymbol(symbol: string): { market: Market; code: string } {
   return parsed;
 }
 
-/** Shanghai, Shenzhen and Beijing listings: the markets the A-share trading rules apply to. */
+/** Shanghai, Shenzhen and Beijing A-share listings; B shares (SH900xxx, SZ200xxx) trade in foreign currency and are excluded. */
 export function isAShare(symbol: string): boolean {
-  const market = parseSymbol(symbol)?.market;
-  return market === 'SH' || market === 'SZ' || market === 'BJ';
+  const parsed = parseSymbol(symbol);
+  if (!parsed) return false;
+  const { market, code } = parsed;
+  if (market === 'SH') return !code.startsWith('900');
+  if (market === 'SZ') return !code.startsWith('200');
+  return market === 'BJ';
 }
 
 /** Best-effort classification from the code alone. */

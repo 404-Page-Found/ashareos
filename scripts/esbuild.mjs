@@ -27,16 +27,24 @@ export async function buildNode() {
 }
 
 export async function watchNode(onRebuild) {
+  // Each context's first build (watch mode builds once on start) is the initial build, not a rebuild.
+  let pendingInitial = 2;
+  let initialOk = true;
   const plugin = {
     name: 'on-rebuild',
     setup(b) {
       b.onEnd((result) => {
-        if (result.errors.length === 0) onRebuild();
+        const ok = result.errors.length === 0;
+        if (pendingInitial > 0) {
+          if (!ok) initialOk = false;
+          if (--pendingInitial === 0 && initialOk) onRebuild();
+        } else if (ok) {
+          onRebuild();
+        }
       });
     },
   };
   const main = await context({ ...mainOptions, plugins: [plugin] });
-  const preload = await context(preloadOptions);
-  await preload.rebuild();
+  const preload = await context({ ...preloadOptions, plugins: [plugin] });
   await Promise.all([main.watch(), preload.watch()]);
 }

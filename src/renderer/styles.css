@@ -104,6 +104,10 @@ button.primary {
   color: var(--accent-text);
 }
 
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+}
+
 button.link {
   border: none;
   background: none;
@@ -419,6 +423,10 @@ input[aria-invalid='true'] {
 
 .disclaimer p {
   margin: 4px 0 0;
+}
+
+.update-banner[hidden] {
+  display: none;
 }
 
 .update-banner {

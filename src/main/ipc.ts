@@ -89,7 +89,8 @@ export function registerIpc(deps: IpcDeps): void {
     const symbol = requireSymbol(rawSymbol);
     const name = typeof rawName === 'string' && rawName.trim() !== '' ? rawName.trim().slice(0, 40) : symbol;
     const list = store.loadWatchlist();
-    if (!list.some((item) => item.symbol === symbol) && list.length < MAX_WATCHLIST) {
+    if (!list.some((item) => item.symbol === symbol)) {
+      if (list.length >= MAX_WATCHLIST) throw new Error(`Watchlist is full (${MAX_WATCHLIST} symbols)`);
       list.push({ symbol, name, kind: kindOf(symbol) });
       store.saveWatchlist(list);
     }
@@ -103,13 +104,17 @@ export function registerIpc(deps: IpcDeps): void {
     return list;
   });
 
-  handle('data:quotes', (_event, symbols) => data.getQuotes(Array.isArray(symbols) ? symbols : []));
+  handle('data:quotes', (_event, symbols) => {
+    const list = Array.isArray(symbols) ? symbols : [];
+    if (list.length > MAX_WATCHLIST) throw new Error(`Too many symbols (max ${MAX_WATCHLIST})`);
+    return data.getQuotes(list);
+  });
   handle('data:bars', (_event, symbol) => data.getBars(requireSymbol(symbol)));
   handle('data:search', (_event, query) => data.search(typeof query === 'string' ? query : ''));
 
   handle('csv:import', async (event, rawSymbol): Promise<CsvImportResult> => {
     const symbol = requireSymbol(rawSymbol);
-    const base = { symbol, imported: 0, skipped: [] };
+    const base = { symbol, imported: 0, skipped: [], skippedCount: 0 };
     const window = BrowserWindow.fromWebContents(event.sender);
     const options = {
       title: t('main.csvDialog.title', { symbol }),
@@ -128,10 +133,11 @@ export function registerIpc(deps: IpcDeps): void {
       return { ...base, status: 'failed', message: t('main.csvDialog.unreadable') };
     }
     const { bars, skipped } = parseCsvBars(text);
-    if (bars.length === 0) return { ...base, status: 'failed', skipped: skipped.slice(0, 20) };
+    const shown = skipped.slice(0, 20);
+    if (bars.length === 0) return { ...base, status: 'failed', message: skipped[0]?.reason, skipped: shown, skippedCount: skipped.length };
     store.saveCsvBars(symbol, bars);
     data.invalidate(symbol);
-    return { status: 'imported', symbol, imported: bars.length, skipped: skipped.slice(0, 20) };
+    return { status: 'imported', symbol, imported: bars.length, skipped: shown, skippedCount: skipped.length };
   });
 
   handle('csv:list', () => store.listCsvSymbols());

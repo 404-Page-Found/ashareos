@@ -19,5 +19,10 @@ packages):
     Electron bundles Chromium and Node.js, which carry their own licenses;
     see the LICENSES.chromium.html file included in distributed builds.
   - React and React DOM (MIT License) — https://github.com/facebook/react
-  - electron-updater and its dependencies (MIT License)
-    — https://github.com/electron-userland/electron-builder
+  - electron-updater (MIT License) — https://github.com/electron-userland/electron-builder
+    and its runtime dependencies:
+      builder-util-runtime (MIT), debug (MIT), ms (MIT), fs-extra (MIT),
+      jsonfile (MIT), universalify (MIT), graceful-fs (BlueOak-1.0.0),
+      sax (BlueOak-1.0.0), js-yaml (MIT), argparse (Python-2.0),
+      lazy-val (MIT), lodash.escaperegexp (MIT), lodash.isequal (MIT),
+      semver (ISC), tiny-typed-emitter (MIT)

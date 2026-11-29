@@ -87,7 +87,7 @@ export function parseEastmoneyQuotes(text: string, symbols: string[]): Quote[] {
     if (!isRecord(row)) continue;
     const symbol = bySecId.get(`${finite(row.f13)}.${String(row.f12)}`);
     const timestamp = finite(row.f124);
-    if (!symbol || timestamp <= 0) continue;
+    if (!symbol || timestamp <= 0 || !(finite(row.f2) > 0)) continue;
     quotes.push({
       symbol,
       name: String(row.f14 ?? symbol),
@@ -118,7 +118,7 @@ export function parseEastmoneyBars(text: string): Bar[] {
   for (const row of klines) {
     if (typeof row !== 'string') continue;
     const [date, open, close, high, low, volume, amount] = row.split(',');
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !(finite(close) > 0)) continue;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !(finite(open) > 0 && finite(high) > 0 && finite(low) > 0 && finite(close) > 0)) continue;
     bars.push({ date, open: finite(open), high: finite(high), low: finite(low), close: finite(close), volume: finite(volume), amount: finite(amount) });
   }
   return bars;

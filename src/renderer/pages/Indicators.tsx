@@ -121,7 +121,7 @@ export function IndicatorsPage({ ctx }: { ctx: AppContext }) {
                 {t('rule.reason.insufficient')}
               </p>
             )}
-            <DataStatus result={bars.result} />
+            <DataStatus result={bars.result} error={bars.error} />
           </section>
         </>
       )}

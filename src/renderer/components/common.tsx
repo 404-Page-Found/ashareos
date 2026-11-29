@@ -1,4 +1,5 @@
 import { t, tDynamic } from '../../shared/i18n';
+import { MIN_BARS } from '../../shared/rules/engine';
 import type { BarsResult, ProviderFailure, Security } from '../../shared/types';
 import { fmtTime } from '../format';
 import type { BarsState } from '../hooks';
@@ -24,9 +25,14 @@ export function describeErrors(errors: ProviderFailure[]): string {
 }
 
 /** Where the bars came from, how old they are, and what went wrong. */
-export function DataStatus({ result }: { result: BarsResult }) {
+export function DataStatus({ result, error }: { result: BarsResult; error?: string | null }) {
   return (
     <div className="data-status">
+      {error && (
+        <p className="notice error" role="alert">
+          {t('app.loadFailed', { message: error })}
+        </p>
+      )}
       {result.source && (
         <span>
           {t('data.source', { name: tDynamic(`provider.${result.source}`) })} · {t('data.updatedAt', { time: fmtTime(result.fetchedAt) })}
@@ -44,7 +50,7 @@ export function DataStatus({ result }: { result: BarsResult }) {
 
 /**
  * Shared loading / error / empty handling for pages that need daily bars.
- * Returns null when bars are available and the page should render normally.
+ * Always renders a notice, so pages that get usable bars but no analysis (e.g. all bars are today's unfinished session) are never blank.
  */
 export function BarsGate({ selected, bars }: { selected: Security | null; bars: BarsState }) {
   if (!selected) return <p className="empty">{t('data.noSymbol')}</p>;
@@ -68,11 +74,19 @@ export function BarsGate({ selected, bars }: { selected: Security | null; bars: 
       </div>
     );
   }
-  return null;
+  return (
+    <p className="notice warn" role="status">
+      {t('dashboard.notEnoughBars', { min: MIN_BARS, count: bars.result.bars.length })}
+    </p>
+  );
+}
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function hasBars(bars: BarsState): bars is BarsState & { result: BarsResult } {
-  return !bars.loading && !bars.error && bars.result !== null && bars.result.bars.length > 0;
+  return !bars.loading && bars.result !== null && bars.result.bars.length > 0;
 }
 
 interface PickerProps {

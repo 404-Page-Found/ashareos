@@ -32,7 +32,35 @@ function normalizeDate(raw: string): string | null {
 
 function splitLine(line: string): string[] {
   const delimiter = line.includes('\t') ? '\t' : line.includes(';') && !line.includes(',') ? ';' : ',';
-  return line.split(delimiter).map((cell) => cell.trim().replace(/^"(.*)"$/, '$1').trim());
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch !== '"') cell += ch;
+      else if (line[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === delimiter) {
+      cells.push(cell.trim());
+      cell = '';
+    } else cell += ch;
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+function headerMapping(cells: string[]): Partial<Record<Column, number>> {
+  const lower = cells.map((c) => c.toLowerCase());
+  const found: Partial<Record<Column, number>> = {};
+  for (const column of DEFAULT_ORDER) {
+    const at = lower.findIndex((cell) => HEADER_ALIASES[column].includes(cell));
+    if (at >= 0) found[column] = at;
+  }
+  return found;
 }
 
 /**
@@ -47,33 +75,31 @@ export function parseCsvBars(text: string): CsvParseResult {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const skipped: CsvParseResult['skipped'] = [];
   const byDate = new Map<string, Bar>();
-  let mapping: Partial<Record<Column, number>> | null = null;
 
-  for (let index = 0; index < lines.length; index++) {
+  const headerIndex = lines.findIndex((line) => line.trim() !== '' && Object.keys(headerMapping(splitLine(line))).length > 0);
+  let mapping: Partial<Record<Column, number>>;
+  let firstData = 0;
+  if (headerIndex >= 0) {
+    mapping = headerMapping(splitLine(lines[headerIndex]!));
+    const absent = REQUIRED.filter((column) => mapping[column] === undefined);
+    if (absent.length > 0) {
+      return { bars: [], skipped: [{ line: headerIndex + 1, reason: `missing columns: ${absent.join(', ')}` }] };
+    }
+    firstData = headerIndex + 1;
+    for (let index = 0; index < headerIndex; index++) {
+      if (lines[index]!.trim() !== '') skipped.push({ line: index + 1, reason: 'before header' });
+    }
+  } else {
+    mapping = Object.fromEntries(DEFAULT_ORDER.map((column, i) => [column, i]));
+  }
+
+  for (let index = firstData; index < lines.length; index++) {
     const line = lines[index]!;
     if (line.trim() === '') continue;
     const cells = splitLine(line);
 
-    if (mapping === null) {
-      const lower = cells.map((c) => c.toLowerCase());
-      const found: Partial<Record<Column, number>> = {};
-      for (const column of DEFAULT_ORDER) {
-        const at = lower.findIndex((cell) => HEADER_ALIASES[column].includes(cell));
-        if (at >= 0) found[column] = at;
-      }
-      if (Object.keys(found).length > 0) {
-        const absent = REQUIRED.filter((column) => found[column] === undefined);
-        if (absent.length > 0) {
-          return { bars: [], skipped: [{ line: index + 1, reason: `missing columns: ${absent.join(', ')}` }] };
-        }
-        mapping = found;
-        continue;
-      }
-      mapping = Object.fromEntries(DEFAULT_ORDER.map((column, i) => [column, i]));
-    }
-
     const cell = (column: Column): string => {
-      const at = mapping![column];
+      const at = mapping[column];
       return at === undefined ? '' : (cells[at] ?? '');
     };
     const num = (column: Column): number => (cell(column) === '' ? NaN : Number(cell(column).replace(/,/g, '')));

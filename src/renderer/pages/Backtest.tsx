@@ -167,7 +167,7 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
 
           <section className="panel">
             <p className="muted small">{t('backtest.notes', { n: horizon })}</p>
-            <DataStatus result={bars.result} />
+            <DataStatus result={bars.result} error={bars.error} />
           </section>
         </>
       )}

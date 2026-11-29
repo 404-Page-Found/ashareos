@@ -3,19 +3,27 @@ import { t } from '../../shared/i18n';
 import type { UpdateStatus } from '../../shared/types';
 import { api } from '../api';
 
-/** Prompt shown at the top of the window when an update is available, downloading or ready. */
+/** Prompt shown at the top of the window when an update is available, downloading, ready or failed. */
 export function UpdateBanner({ status }: { status: UpdateStatus }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
 
-  if (status.state !== 'available' && status.state !== 'downloading' && status.state !== 'downloaded') return null;
-  const key = status.state === 'downloading' ? 'downloading' : `${status.state}:${status.version}`;
-  if (dismissed === key) return null;
+  const key =
+    status.state === 'downloading'
+      ? 'downloading'
+      : status.state === 'available' || status.state === 'downloaded'
+        ? `${status.state}:${status.version}`
+        : status.state === 'error'
+          ? `error:${status.message}`
+          : null;
+  const hidden = key === null || dismissed === key;
 
   return (
-    <div className="update-banner" role="status" data-testid="update-banner">
-      {status.state === 'available' && (
+    <div className="update-banner" data-testid="update-banner" hidden={hidden}>
+      <span role="status" aria-live="polite">
+        {hidden ? '' : updateStatusText(status)}
+      </span>
+      {!hidden && status.state === 'available' && (
         <>
-          <span>{t('update.available', { version: status.version })}</span>
           <button className="primary" onClick={() => void api.invoke('update:download')}>
             {t('update.download')}
           </button>
@@ -23,16 +31,15 @@ export function UpdateBanner({ status }: { status: UpdateStatus }) {
           <button onClick={() => setDismissed(key)}>{t('update.later')}</button>
         </>
       )}
-      {status.state === 'downloading' && <span>{t('update.downloading', { percent: status.percent })}</span>}
-      {status.state === 'downloaded' && (
+      {!hidden && status.state === 'downloaded' && (
         <>
-          <span>{t('update.downloaded', { version: status.version })}</span>
           <button className="primary" onClick={() => void api.invoke('update:install')}>
             {t('update.restart')}
           </button>
           <button onClick={() => setDismissed(key)}>{t('update.later')}</button>
         </>
       )}
+      {!hidden && status.state === 'error' && <button onClick={() => setDismissed(key)}>{t('update.later')}</button>}
     </div>
   );
 }
@@ -42,7 +49,8 @@ export function updateStatusText(status: UpdateStatus): string {
     case 'idle':
       return t('update.idle');
     case 'disabled':
-      return status.reason === 'dev' ? t('update.disabledDev') : t('update.disabledOffline');
+      if (status.reason === 'dev') return t('update.disabledDev');
+      return status.reason === 'portable' ? t('update.disabledPortable') : t('update.disabledOffline');
     case 'checking':
       return t('update.checking');
     case 'available':

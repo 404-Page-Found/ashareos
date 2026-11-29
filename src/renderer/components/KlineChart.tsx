@@ -70,9 +70,10 @@ export function KlineChart({ name, bars, digits = 2 }: Props) {
     setHover(index >= 0 && index < visible.length ? index : null);
   };
 
-  const shownIndex = hover ?? visible.length - 1;
+  const hoverIndex = hover !== null && hover < visible.length ? hover : null;
+  const shownIndex = hoverIndex ?? visible.length - 1;
   const shown = visible[shownIndex]!;
-  const previous = visible[shownIndex - 1];
+  const previous = bars[bars.length - visible.length + shownIndex - 1];
   const tone = changeClass(previous ? shown.close - previous.close : shown.close - shown.open);
 
   return (
@@ -144,7 +145,7 @@ export function KlineChart({ name, bars, digits = 2 }: Props) {
           return <polyline key={period} className={`ma-line ma${period}`} points={points.join(' ')} />;
         })}
 
-        {hover !== null && <line className="crosshair" x1={x(hover)} x2={x(hover)} y1={PRICE_TOP} y2={VOLUME_BOTTOM} />}
+        {hoverIndex !== null && <line className="crosshair" x1={x(hoverIndex)} x2={x(hoverIndex)} y1={PRICE_TOP} y2={VOLUME_BOTTOM} />}
 
         <text className="axis" x={PAD_LEFT} y={HEIGHT - 6}>
           {visible[0]!.date}

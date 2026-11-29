@@ -89,7 +89,7 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
 
     if ((i - start) % horizon === 0) {
       if (equity.length === 0) equity.push({ date: bars[i]!.date, value: 1 });
-      value *= 1 + SIGN[prediction.direction] * actualReturn;
+      value *= Math.max(0, 1 + SIGN[prediction.direction] * actualReturn);
       equity.push({ date: future.date, value });
     }
   }

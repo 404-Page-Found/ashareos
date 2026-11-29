@@ -62,7 +62,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
         </p>
       )}
 
-      {preActive && (
+      {preActive && analysis && (
         <section className="panel" aria-label={t('dashboard.preCloseToggle')}>
           <p className={analysis?.preClose.inWindow ? 'notice ok' : 'notice warn'} role="status">
             {t(analysis?.preClose.inWindow ? 'dashboard.preCloseInWindow' : 'dashboard.preCloseOutOfWindow', { start: pre.start, end: pre.end })}
@@ -87,7 +87,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
           <p className="notice warn" role="status">
             {t('dashboard.notEnoughBars', { min: MIN_BARS, count: analysis.bars.length })}
           </p>
-          <DataStatus result={bars.result} />
+          <DataStatus result={bars.result} error={bars.error} />
         </section>
       ) : (
         <>
@@ -145,7 +145,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
                 </li>
               ))}
             </ul>
-            <DataStatus result={bars.result} />
+            <DataStatus result={bars.result} error={bars.error} />
           </section>
         </>
       )}

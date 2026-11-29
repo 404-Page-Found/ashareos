@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EXTERNAL_LINKS } from '../shared/ipc';
 import type { IpcEvent, IpcEvents } from '../shared/ipc';
+import { DEFAULT_SETTINGS } from '../shared/settings';
 import type { Settings } from '../shared/types';
 import { registerIpc } from './ipc';
 import { installMenu } from './menu';
@@ -28,8 +29,19 @@ const devServerUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_UR
 const rendererFile = join(__dirname, '../renderer/index.html');
 const rendererUrl = devServerUrl ?? pathToFileURL(rendererFile).href;
 
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
+}
+
 function isTrustedUrl(url: string): boolean {
-  if (devServerUrl) return url.startsWith(devServerUrl);
+  if (devServerUrl) {
+    const origin = originOf(url);
+    return origin !== '' && origin === originOf(devServerUrl);
+  }
   // file: URLs have no origin to compare, so match the exact page (ignoring hash/query).
   return url.split(/[?#]/)[0] === rendererUrl;
 }
@@ -87,7 +99,13 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     const store = new JsonStore(app.getPath('userData'));
-    let settings: Settings = store.loadSettings();
+    let settings: Settings;
+    try {
+      settings = store.loadSettings();
+    } catch (error) {
+      console.error('Failed to load settings; using defaults.', error);
+      settings = DEFAULT_SETTINGS;
+    }
     nativeTheme.themeSource = settings.theme;
 
     const http = createHttpClient({
@@ -105,7 +123,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     const updater = new Updater({
-      disabledReason: offlineMode ? 'offline' : app.isPackaged ? null : 'dev',
+      disabledReason: offlineMode ? 'offline' : !app.isPackaged ? 'dev' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : null,
       notify: (status) => send('update:status', status),
     });
     updater.setChannel(settings.update.channel);

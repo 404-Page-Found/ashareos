@@ -76,6 +76,8 @@ export interface CsvImportResult {
   symbol: string;
   imported: number;
   skipped: { line: number; reason: string }[];
+  /** Full count of skipped rows; `skipped` may be capped by the producer. */
+  skippedCount: number;
   message?: string;
 }
 
@@ -107,9 +109,14 @@ export interface Settings {
   refreshSeconds: number;
 }
 
+/** Recursive optional view of T; arrays are kept whole. */
+export type DeepPartial<T> = {
+  [K in keyof T]?: T[K] extends unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K];
+};
+
 export type UpdateStatus =
   | { state: 'idle' }
-  | { state: 'disabled'; reason: 'dev' | 'offline' }
+  | { state: 'disabled'; reason: 'dev' | 'offline' | 'portable' }
   | { state: 'checking' }
   | { state: 'available'; version: string }
   | { state: 'not-available'; version: string }

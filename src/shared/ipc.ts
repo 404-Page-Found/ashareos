@@ -7,6 +7,7 @@ import type {
   AppInfo,
   BarsResult,
   CsvImportResult,
+  DeepPartial,
   QuotesResult,
   SearchResult,
   Security,
@@ -18,7 +19,7 @@ export interface IpcContract {
   'app:info': { args: []; result: AppInfo };
   'app:openExternal': { args: [target: ExternalLink]; result: void };
   'settings:get': { args: []; result: Settings };
-  'settings:update': { args: [patch: unknown]; result: Settings };
+  'settings:update': { args: [patch: DeepPartial<Settings>]; result: Settings };
   'watchlist:get': { args: []; result: Security[] };
   'watchlist:add': { args: [symbol: string, name: string]; result: Security[] };
   'watchlist:remove': { args: [symbol: string]; result: Security[] };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsvBars } from '../../src/shared/csv';
-import { completedBars, isInPreCloseWindow, liveCutoffDate, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed } from '../../src/shared/preclose';
+import { completedBars, isInPreCloseWindow, liveCutoffDate, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed, wallTimeToInstant } from '../../src/shared/preclose';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/shared/settings';
 import { isAShare, isValidSymbol, kindOf, normalizeSymbol, priceDigits, priceLimit } from '../../src/shared/symbols';
 import type { Bar, Quote } from '../../src/shared/types';
@@ -41,6 +41,20 @@ describe('China time and the pre-close window', () => {
       0, 0, 60, 120, 120, 120, 210, 240, 240,
     ]);
   });
+
+  it('converts wall times to instants, using the offset in force at that instant', () => {
+    expect(wallTimeToInstant({ year: 2026, month: 11, day: 27, hour: 14, minute: 30, second: 0 }, 'Asia/Shanghai').toISOString()).toBe(
+      '2026-11-27T06:30:00.000Z',
+    );
+    // 03:30 on the spring-forward day in New York is already EDT (UTC−4).
+    expect(wallTimeToInstant({ year: 2026, month: 3, day: 8, hour: 3, minute: 30, second: 0 }, 'America/New_York').toISOString()).toBe(
+      '2026-03-08T07:30:00.000Z',
+    );
+  });
+
+  it('rejects impossible wall times instead of rolling them over', () => {
+    expect(Number.isNaN(wallTimeToInstant({ year: 2026, month: 2, day: 30, hour: 14, minute: 30, second: 0 }, 'Asia/Shanghai').getTime())).toBe(true);
+  });
 });
 
 describe('mergeLiveBar', () => {
@@ -52,9 +66,10 @@ describe('mergeLiveBar', () => {
     symbol: 'SH600000', name: 'x', price: 11.5, prevClose: 11, open: 11.1, high: 11.8, low: 11, volume: 700, amount: 7000,
     change: 0.5, changePct: 4.55, time, source: 'eastmoney', stale: false, ...patch,
   });
+  const duringFriday = new Date('2026-11-27T14:50:00+08:00');
 
   it('appends a provisional bar with volume scaled to a full session', () => {
-    const merged = mergeLiveBar(bars, quote('2026-11-27T14:30:00+08:00'));
+    const merged = mergeLiveBar(bars, quote('2026-11-27T14:30:00+08:00'), duringFriday);
     expect(merged.provisional).toBe(true);
     expect(merged.volumeScale).toBeCloseTo(240 / 210, 12);
     expect(merged.bars).toHaveLength(3);
@@ -63,33 +78,40 @@ describe('mergeLiveBar', () => {
     expect(bars).toHaveLength(2);
   });
 
-  it('replaces an existing bar for the same date', () => {
-    const merged = mergeLiveBar(bars, quote('2026-11-26T14:45:00+08:00'));
-    expect(merged.bars).toHaveLength(2);
-    expect(merged.bars[1]!.close).toBe(11.5);
+  it('never replaces a completed bar, even one for the same date', () => {
+    const merged = mergeLiveBar(bars, quote('2026-11-26T14:45:00+08:00'), new Date('2026-11-26T14:50:00+08:00'));
+    expect(merged.bars).toEqual(bars);
+    expect(merged.provisional).toBe(false);
   });
 
   it('keeps the final daily bar once the session is over', () => {
-    const merged = mergeLiveBar(bars, quote('2026-11-26T15:00:03+08:00'));
+    const merged = mergeLiveBar(bars, quote('2026-11-26T15:00:03+08:00'), new Date('2026-11-26T15:01:00+08:00'));
     expect(merged).toMatchObject({ provisional: false, volumeScale: 1 });
     expect(merged.bars).toEqual(bars);
   });
 
-  it('ignores quotes that are older, pre-open, missing or priceless', () => {
+  it('ignores quotes that are older, pre-open, missing, priceless or stale', () => {
     for (const q of [
       quote('2026-11-25T14:45:00+08:00'),
       quote('2026-11-27T09:15:00+08:00'),
       quote('2026-11-27T14:45:00+08:00', { price: 0 }),
+      quote('2026-11-27T14:45:00+08:00', { stale: true }),
       quote('not a date'),
       undefined,
     ]) {
-      expect(mergeLiveBar(bars, q).bars).toEqual(bars);
+      expect(mergeLiveBar(bars, q, duringFriday).bars).toEqual(bars);
     }
   });
 
+  it('ignores a Friday quote on Saturday, since it is not today’s session', () => {
+    const saturday = new Date('2026-11-28T10:00:00+08:00');
+    expect(mergeLiveBar(bars, quote('2026-11-27T14:45:00+08:00'), saturday).bars).toEqual(bars);
+  });
+
   it('does not append a live bar to history that is long out of date', () => {
-    expect(mergeLiveBar(bars, quote('2026-12-11T14:45:00+08:00')).bars).toHaveLength(3);
-    expect(mergeLiveBar(bars, quote('2026-12-12T14:45:00+08:00')).bars).toEqual(bars);
+    const december = new Date('2026-12-11T14:50:00+08:00');
+    expect(mergeLiveBar(bars, quote('2026-12-11T14:45:00+08:00'), december).bars).toHaveLength(3);
+    expect(mergeLiveBar(bars, quote('2026-12-12T14:45:00+08:00'), new Date('2026-12-12T14:50:00+08:00')).bars).toEqual(bars);
   });
 });
 
@@ -168,6 +190,18 @@ describe('parseCsvBars', () => {
     expect(bars).toHaveLength(1);
     expect(bars[0]!.close).toBe(9.5);
   });
+
+  it('keeps the header mapping when a non-header line comes before it', () => {
+    const { bars, skipped } = parseCsvBars('note: exported today\nclose,date,open,high,low,volume\n10,2024-01-02,9,10,8,900\n');
+    expect(bars).toEqual([{ date: '2024-01-02', open: 9, high: 10, low: 8, close: 10, volume: 900 }]);
+    expect(skipped).toEqual([{ line: 1, reason: 'before header' }]);
+  });
+
+  it('splits quoted fields that contain thousands separators', () => {
+    const { bars, skipped } = parseCsvBars('date,open,high,low,close,volume,amount\n2024-01-02,"1,000.5","1,010","990","1,005","12,000","1,234,567"\n');
+    expect(skipped).toEqual([]);
+    expect(bars[0]).toEqual({ date: '2024-01-02', open: 1000.5, high: 1010, low: 990, close: 1005, volume: 12000, amount: 1234567 });
+  });
 });
 
 describe('sanitizeSettings', () => {
@@ -224,6 +258,7 @@ describe('symbols', () => {
       expect(isValidSymbol(bad)).toBe(false);
     }
     expect([isAShare('BJ920002'), isAShare('HK00700'), isAShare('EM118.AU9999')]).toEqual([true, false, false]);
+    expect([isAShare('SH600519'), isAShare('SZ000001'), isAShare('SH900901'), isAShare('SZ200011')]).toEqual([true, true, false, false]);
   });
 
   it('normalises codes of other markets', () => {

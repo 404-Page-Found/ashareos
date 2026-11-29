@@ -71,6 +71,7 @@ describe('Eastmoney parsers', () => {
 
   it('does not confuse the SH index 000001 with the SZ stock 000001', () => {
     expect(parseEastmoneyQuotes(EM_QUOTES, ['SH000001'])).toEqual([]);
+    expect(parseEastmoneyQuotes('{"data":{"diff":[{"f12":"600519","f13":1,"f14":"x","f124":1700000000,"f2":0}]}}', ['SH600519'])).toEqual([]);
   });
 
   it('parses bars, reordering open/close/high/low', () => {
@@ -100,6 +101,20 @@ describe('Tencent parsers', () => {
   it('ignores symbols that were not requested and malformed lines', () => {
     expect(parseTencentQuotes(TX_QUOTES, ['SH600000'])).toEqual([]);
     expect(parseTencentQuotes('v_sh600519="1~x~600519";', ['SH600519'])).toEqual([]);
+  });
+
+  it('emits one quote per requested symbol sharing a quote code, and skips non-positive prices', () => {
+    const fields = new Array<string>(38).fill('0');
+    fields[1] = '苹果';
+    fields[3] = '358.54';
+    fields[30] = '2026-11-27 13:00:01';
+    const text = `v_usAAPL="${fields.join('~')}";`;
+    expect(parseTencentQuotes(text, ['USAAPL.OQ', 'USAAPL.N']).map((q) => [q.symbol, q.price])).toEqual([
+      ['USAAPL.OQ', 358.54],
+      ['USAAPL.N', 358.54],
+    ]);
+    fields[3] = '0';
+    expect(parseTencentQuotes(`v_usAAPL="${fields.join('~')}";`, ['USAAPL.OQ'])).toEqual([]);
   });
 
   it('parses stock (qfqday) and index (day) bars', () => {
@@ -181,6 +196,27 @@ describe('TtlCache', () => {
     time = 100;
     expect(cache.get('a')).toBeUndefined();
   });
+
+  it('drops expired entries when new ones are set, so the map stays bounded', () => {
+    let time = 0;
+    const cache = new TtlCache<string>(100, () => time);
+    cache.set('a', 'x');
+    time = 100;
+    cache.set('b', 'y');
+    expect(cache['entries'].size).toBe(1);
+    expect(cache.get('b')).toBe('y');
+  });
+});
+
+describe('CSV provider', () => {
+  const bar = (date: string, close: number) => ({ date, open: 1, high: 2, low: 0.5, close, volume: 100 });
+
+  it('marks imported quotes stale and reports no change when there is no previous bar', async () => {
+    const single = createCsvProvider(() => [bar('2020-01-02', 1.5)]);
+    expect((await single.fetchQuotes(['SH600519']))[0]).toMatchObject({ price: 1.5, prevClose: 0, change: 0, changePct: 0, stale: true });
+    const pair = createCsvProvider(() => [bar('2020-01-02', 1), bar('2020-01-03', 2)]);
+    expect((await pair.fetchQuotes(['SH600519']))[0]).toMatchObject({ change: 1, changePct: 100, stale: true });
+  });
 });
 
 describe('http client', () => {
@@ -212,6 +248,27 @@ describe('http client', () => {
     // "茅台" in GBK
     const gbk = new Uint8Array([0xc3, 0xa9, 0xcc, 0xa8]);
     await expect(respond(new Response(gbk)).getText('https://qt.gtimg.cn/', { encoding: 'gbk' })).resolves.toBe('茅台');
+  });
+
+  it('follows redirects hop by hop and refuses a redirect outside the allowlist before requesting it', async () => {
+    const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
+    const fetchImpl = vi.fn().mockResolvedValueOnce(redirect('https://push2delay.eastmoney.com/api')).mockResolvedValueOnce(new Response('ok'));
+    const http = createHttpClient({ userAgent, fetchImpl: fetchImpl as unknown as typeof fetch });
+    await expect(http.getText('https://push2.eastmoney.com/x')).resolves.toBe('ok');
+    expect(fetchImpl).toHaveBeenLastCalledWith('https://push2delay.eastmoney.com/api', expect.objectContaining({ redirect: 'manual' }));
+
+    const outside = vi.fn().mockResolvedValueOnce(redirect('https://example.com/steal'));
+    const blocked = createHttpClient({ userAgent, fetchImpl: outside as unknown as typeof fetch });
+    await expect(blocked.getText('https://push2.eastmoney.com/x')).rejects.toMatchObject({ kind: 'http' });
+    expect(outside).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps timeouts and dropped connections while reading the body', async () => {
+    const body = (error: Error) => ({ ok: true, status: 200, headers: new Headers(), arrayBuffer: () => Promise.reject(error) }) as unknown as Response;
+    const timeout = Object.assign(new Error('t'), { name: 'TimeoutError' });
+    const http = (response: Response) => createHttpClient({ userAgent, fetchImpl: (async () => response) as typeof fetch });
+    await expect(http(body(timeout)).getText('https://qt.gtimg.cn/')).rejects.toMatchObject({ kind: 'timeout' });
+    await expect(http(body(new TypeError('terminated'))).getText('https://qt.gtimg.cn/')).rejects.toMatchObject({ kind: 'offline' });
   });
 });
 

@@ -4,9 +4,10 @@ import type { Analysis } from '../shared/analysis';
 import { t } from '../shared/i18n';
 import type { MessageKey } from '../shared/i18n';
 import { sanitizeSettings } from '../shared/settings';
-import type { AppInfo, Quote, QuotesResult, Security, Settings } from '../shared/types';
+import type { AppInfo, DeepPartial, Quote, QuotesResult, Security, Settings } from '../shared/types';
 import { api } from './api';
 import { UpdateBanner } from './components/UpdateBanner';
+import { errorMessage } from './components/common';
 import { useBars, useNow, useQuotes, useUpdateStatus } from './hooks';
 import type { BarsState } from './hooks';
 import { BacktestPage } from './pages/Backtest';
@@ -42,8 +43,6 @@ export interface AppContext {
   now: Date;
   navigate: (page: PageId) => void;
 }
-
-type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : DeepPartial<T[K]>) : T[K] };
 
 interface Boot {
   appInfo: AppInfo;
@@ -102,6 +101,7 @@ function Shell({ boot }: { boot: Boot }) {
   const [watchlist, setWatchlist] = useState(boot.watchlist);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(boot.watchlist[0]?.symbol ?? null);
   const [barsVersion, setBarsVersion] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const now = useNow();
   const updateStatus = useUpdateStatus();
 
@@ -131,8 +131,15 @@ function Shell({ boot }: { boot: Boot }) {
     settings,
     // Apply locally first so controls respond immediately, then adopt what the main process saved.
     updateSettings: async (patch) => {
+      const previous = settings;
       setSettings((current) => sanitizeSettings(patch, current));
-      setSettings(await api.invoke('settings:update', patch));
+      try {
+        setSettings(await api.invoke('settings:update', patch));
+        setSaveError(null);
+      } catch (error) {
+        setSaveError(errorMessage(error));
+        setSettings(await api.invoke('settings:get').catch(() => previous));
+      }
     },
     watchlist,
     setWatchlist,
@@ -176,6 +183,11 @@ function Shell({ boot }: { boot: Boot }) {
       </nav>
       <div className="content">
         <UpdateBanner status={updateStatus} />
+        {saveError && (
+          <p className="notice error" role="alert">
+            {t('app.saveFailed', { message: saveError })}
+          </p>
+        )}
         <main>
           {page === 'watchlist' && <WatchlistPage ctx={context} />}
           {page === 'dashboard' && <DashboardPage ctx={context} />}

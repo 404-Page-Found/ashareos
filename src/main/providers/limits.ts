@@ -4,7 +4,7 @@ export interface Clock {
 }
 
 export const systemClock: Clock = {
-  now: () => Date.now(),
+  now: () => performance.now(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
@@ -49,7 +49,9 @@ export class TtlCache<V> {
   }
 
   set(key: string, value: V): void {
-    this.entries.set(key, { value, expires: this.now() + this.ttlMs });
+    const now = this.now();
+    for (const [k, entry] of this.entries) if (entry.expires <= now) this.entries.delete(k);
+    this.entries.set(key, { value, expires: now + this.ttlMs });
   }
 
   delete(key: string): void {

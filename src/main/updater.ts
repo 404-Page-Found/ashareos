@@ -3,7 +3,7 @@ import type { UpdateChannel, UpdateStatus } from '../shared/types';
 
 export interface UpdaterOptions {
   /** Null when updates can run; otherwise why they are disabled. */
-  disabledReason: 'dev' | 'offline' | null;
+  disabledReason: 'dev' | 'offline' | 'portable' | null;
   notify: (status: UpdateStatus) => void;
 }
 
@@ -22,7 +22,7 @@ export class Updater {
     if (options.disabledReason) return;
 
     autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.on('checking-for-update', () => this.set({ state: 'checking' }));
     autoUpdater.on('update-available', (info) => this.set({ state: 'available', version: info.version }));
     autoUpdater.on('update-not-available', (info) => this.set({ state: 'not-available', version: info.version }));
@@ -51,7 +51,7 @@ export class Updater {
 
   async check(): Promise<UpdateStatus> {
     if (this.options.disabledReason) return this.status;
-    if (this.status.state === 'checking' || this.status.state === 'downloading') return this.status;
+    if (['checking', 'downloading', 'downloaded'].includes(this.status.state)) return this.status;
     try {
       await autoUpdater.checkForUpdates();
     } catch (error) {

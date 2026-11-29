@@ -60,7 +60,7 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
   };
 
   const saveRefresh = () => {
-    const value = Number(refresh);
+    const value = refresh.trim() === '' ? NaN : Number(refresh);
     if (!Number.isFinite(value)) {
       setRefresh(String(settings.refreshSeconds));
       return;
@@ -71,8 +71,12 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
   };
 
   const removeCsv = async (symbol: string) => {
-    setCsvSymbols(await api.invoke('csv:remove', symbol));
-    ctx.reloadBars();
+    try {
+      setCsvSymbols(await api.invoke('csv:remove', symbol));
+      ctx.reloadBars();
+    } catch {
+      // Keep the current list when removal fails.
+    }
   };
 
   const updateBusy = updateStatus.state === 'checking' || updateStatus.state === 'downloading' || updateStatus.state === 'disabled';

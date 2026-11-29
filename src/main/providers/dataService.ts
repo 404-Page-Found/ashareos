@@ -44,6 +44,11 @@ export interface DataServiceOptions {
   now?: () => number;
 }
 
+interface QuoteBatch {
+  quotes: Map<string, Quote>;
+  errors: ProviderFailure[];
+}
+
 function toFailure(provider: ProviderId, error: unknown): ProviderFailure {
   if (error instanceof ProviderError) return { provider, kind: error.kind, message: error.message };
   return { provider, kind: 'parse', message: error instanceof Error ? error.message : String(error) };
@@ -56,7 +61,10 @@ export class DataService {
   private readonly now: () => number;
   private readonly quoteCache: TtlCache<Quote>;
   private readonly barsCache: TtlCache<BarsResult>;
+  private readonly quotesInFlight = new Map<string, Promise<QuoteBatch>>();
   private readonly barsInFlight = new Map<string, Promise<BarsResult>>();
+  /** Bumped by every invalidation so requests started before it do not write to the caches. */
+  private generation = 0;
   private persistedQuotes: Record<string, Quote> | null = null;
 
   constructor(options: DataServiceOptions) {
@@ -76,6 +84,9 @@ export class DataService {
 
   /** Drop in-memory results, e.g. after the provider order or imported data changed. */
   invalidate(symbol?: string): void {
+    this.generation++;
+    this.quotesInFlight.clear();
+    this.barsInFlight.clear();
     if (symbol) {
       this.quoteCache.delete(symbol);
       this.barsCache.delete(symbol);
@@ -86,46 +97,45 @@ export class DataService {
   }
 
   async getQuotes(input: string[]): Promise<QuotesResult> {
-    const symbols = [...new Set(input.filter(isValidSymbol))].slice(0, MAX_QUOTE_SYMBOLS);
+    const symbols = [...new Set(input.filter(isValidSymbol))];
     const found = new Map<string, Quote>();
-    const errors: ProviderFailure[] = [];
-    let remaining: string[] = [];
+    const batches = new Set<Promise<QuoteBatch>>();
+    const toFetch: string[] = [];
     for (const symbol of symbols) {
       const cached = this.quoteCache.get(symbol);
-      if (cached) found.set(symbol, cached);
-      else remaining.push(symbol);
+      if (cached) {
+        found.set(symbol, cached);
+        continue;
+      }
+      const inFlight = this.quotesInFlight.get(symbol);
+      if (inFlight) batches.add(inFlight);
+      else toFetch.push(symbol);
     }
 
-    const fresh: Quote[] = [];
-    for (const provider of this.ordered()) {
-      if (remaining.length === 0) break;
-      try {
-        const quotes = await provider.fetchQuotes(remaining);
-        const wanted = new Set(remaining);
-        let matched = 0;
-        for (const quote of quotes) {
-          if (!wanted.has(quote.symbol) || found.has(quote.symbol)) continue;
-          found.set(quote.symbol, quote);
-          this.quoteCache.set(quote.symbol, quote);
-          fresh.push(quote);
-          matched++;
+    for (let i = 0; i < toFetch.length; i += MAX_QUOTE_SYMBOLS) {
+      const batch = toFetch.slice(i, i + MAX_QUOTE_SYMBOLS);
+      const request: Promise<QuoteBatch> = this.fetchQuoteBatch(batch, this.generation).finally(() => {
+        for (const symbol of batch) {
+          if (this.quotesInFlight.get(symbol) === request) this.quotesInFlight.delete(symbol);
         }
-        if (matched === 0) errors.push({ provider: provider.id, kind: 'empty', message: 'no quotes returned' });
-        remaining = remaining.filter((symbol) => !found.has(symbol));
-      } catch (error) {
-        const failure = toFailure(provider.id, error);
-        if (failure.kind !== 'unsupported') errors.push(failure);
+      });
+      for (const symbol of batch) this.quotesInFlight.set(symbol, request);
+      batches.add(request);
+    }
+
+    const errors: ProviderFailure[] = [];
+    const wanted = new Set(symbols);
+    for (const outcome of await Promise.all(batches)) {
+      errors.push(...outcome.errors);
+      for (const [symbol, quote] of outcome.quotes) {
+        if (wanted.has(symbol)) found.set(symbol, quote);
       }
     }
 
     this.persistedQuotes ??= this.store.loadQuotes();
-    if (fresh.length > 0) {
-      for (const quote of fresh) this.persistedQuotes[quote.symbol] = quote;
-      this.store.saveQuotes(this.persistedQuotes);
-    }
-
     const missing: string[] = [];
-    for (const symbol of remaining) {
+    for (const symbol of symbols) {
+      if (found.has(symbol)) continue;
       const persisted = this.persistedQuotes[symbol];
       if (persisted) found.set(symbol, { ...persisted, stale: true });
       else missing.push(symbol);
@@ -139,6 +149,50 @@ export class DataService {
     };
   }
 
+  private async fetchQuoteBatch(symbols: string[], generation: number): Promise<QuoteBatch> {
+    const quotes = new Map<string, Quote>();
+    const errors: ProviderFailure[] = [];
+    let remaining = symbols;
+    for (const provider of this.ordered()) {
+      if (remaining.length === 0) break;
+      try {
+        const fetched = await provider.fetchQuotes(remaining);
+        const wanted = new Set(remaining);
+        let matched = 0;
+        for (const quote of fetched) {
+          if (!wanted.has(quote.symbol) || quotes.has(quote.symbol)) continue;
+          quotes.set(quote.symbol, quote);
+          matched++;
+        }
+        if (matched === 0) errors.push({ provider: provider.id, kind: 'empty', message: 'no quotes returned' });
+        remaining = remaining.filter((symbol) => !quotes.has(symbol));
+      } catch (error) {
+        const failure = toFailure(provider.id, error);
+        if (failure.kind !== 'unsupported') errors.push(failure);
+      }
+    }
+    if (generation === this.generation && quotes.size > 0) {
+      for (const quote of quotes.values()) this.quoteCache.set(quote.symbol, quote);
+      this.persistQuotes([...quotes.values()]);
+    }
+    return { quotes, errors };
+  }
+
+  private persistQuotes(fresh: Quote[]): void {
+    try {
+      this.persistedQuotes ??= this.store.loadQuotes();
+      for (const quote of fresh) {
+        // Imported history must not replace a newer persisted quote.
+        const existing = this.persistedQuotes[quote.symbol];
+        if (existing && Date.parse(existing.time) > Date.parse(quote.time)) continue;
+        this.persistedQuotes[quote.symbol] = quote;
+      }
+      this.store.saveQuotes(this.persistedQuotes);
+    } catch {
+      // Best-effort: the live quotes are still returned when the cache file cannot be written.
+    }
+  }
+
   getBars(symbol: string): Promise<BarsResult> {
     if (!isValidSymbol(symbol)) {
       return Promise.resolve({ symbol: String(symbol), bars: [], source: null, fetchedAt: null, stale: false, errors: [] });
@@ -147,12 +201,14 @@ export class DataService {
     if (cached) return Promise.resolve(cached);
     const pending = this.barsInFlight.get(symbol);
     if (pending) return pending;
-    const request = this.loadBars(symbol).finally(() => this.barsInFlight.delete(symbol));
+    const request: Promise<BarsResult> = this.loadBars(symbol, this.generation).finally(() => {
+      if (this.barsInFlight.get(symbol) === request) this.barsInFlight.delete(symbol);
+    });
     this.barsInFlight.set(symbol, request);
     return request;
   }
 
-  private async loadBars(symbol: string): Promise<BarsResult> {
+  private async loadBars(symbol: string, generation: number): Promise<BarsResult> {
     const errors: ProviderFailure[] = [];
     for (const provider of this.ordered()) {
       try {
@@ -162,10 +218,18 @@ export class DataService {
           continue;
         }
         const fetchedAt = new Date(this.now()).toISOString();
-        // Imported CSV data already lives in its own store.
-        if (provider.id !== 'csv') this.store.saveBars(symbol, { bars, source: provider.id, fetchedAt });
         const result: BarsResult = { symbol, bars, source: provider.id, fetchedAt, stale: false, errors };
-        this.barsCache.set(symbol, result);
+        if (generation === this.generation) {
+          // Imported CSV data already lives in its own store.
+          if (provider.id !== 'csv') {
+            try {
+              this.store.saveBars(symbol, { bars, source: provider.id, fetchedAt });
+            } catch {
+              // Best-effort: the fetched bars are still returned when the cache file cannot be written.
+            }
+          }
+          this.barsCache.set(symbol, result);
+        }
         return result;
       } catch (error) {
         const failure = toFailure(provider.id, error);

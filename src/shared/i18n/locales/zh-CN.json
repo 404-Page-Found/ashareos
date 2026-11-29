@@ -7,7 +7,8 @@
     "loading": "加载中…",
     "retry": "重试",
     "close": "关闭",
-    "loadFailed": "加载失败：{message}"
+    "loadFailed": "加载失败：{message}",
+    "saveFailed": "保存设置失败：{message}"
   },
   "disclaimer": {
     "title": "风险提示",
@@ -79,6 +80,7 @@
     "csvImported": "已为 {symbol} 导入 {count} 根日线，跳过 {skipped} 行。如需优先使用，请在“设置”中将“本地 CSV”排到首位。",
     "csvFailed": "导入失败：{message}",
     "csvNoRows": "文件中没有有效的日线数据",
+    "actionFailed": "操作失败：{message}",
     "lastRefresh": "行情刷新于 {time}"
   },
   "chart": {
@@ -305,6 +307,7 @@
     "idle": "尚未检查更新。",
     "disabledDev": "开发模式下不检查更新。",
     "disabledOffline": "离线模式下不检查更新。",
+    "disabledPortable": "便携版不支持应用内更新，请从发布页下载新版本。",
     "checking": "正在检查更新…",
     "available": "发现新版本 {version}，是否现在下载？",
     "notAvailable": "当前已是最新版本（{version}）。",

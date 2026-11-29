@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sanitizeSettings } from '../shared/settings';
 import { MAJOR_INDICES, isValidSymbol, kindOf } from '../shared/symbols';
@@ -9,15 +9,28 @@ import type { DataCacheStore, StoredBars } from './providers/dataService';
  * Local JSON storage under the app's userData directory:
  *   settings.json, watchlist.json, cache/quotes.json,
  *   cache/bars/<SYMBOL>.json, csv/<SYMBOL>.json
- * Writes are atomic (temp file + rename); unreadable files fall back to defaults.
+ * Writes are atomic (temp file + rename). Missing files fall back to defaults;
+ * corrupt files are renamed to `<file>.corrupt` so they are never overwritten.
+ * Other read errors are thrown so that a transient failure cannot replace data.
  */
 export class JsonStore implements DataCacheStore {
+  private readonly csvCache = new Map<string, { mtimeMs: number; bars: Bar[] | null }>();
+
   constructor(private readonly root: string) {}
 
   private read<T>(relative: string, fallback: T): T {
+    const file = join(this.root, relative);
+    let text: string;
     try {
-      return JSON.parse(readFileSync(join(this.root, relative), 'utf8')) as T;
+      text = readFileSync(file, 'utf8');
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ENOENT') return fallback;
+      throw error;
+    }
+    try {
+      return JSON.parse(text) as T;
     } catch {
+      renameSync(file, `${file}.corrupt`);
       return fallback;
     }
   }
@@ -76,16 +89,31 @@ export class JsonStore implements DataCacheStore {
 
   loadCsvBars(symbol: string): Bar[] | null {
     if (!isValidSymbol(symbol)) return null;
+    let mtimeMs: number;
+    try {
+      mtimeMs = statSync(join(this.root, 'csv', `${symbol}.json`)).mtimeMs;
+    } catch {
+      this.csvCache.delete(symbol);
+      return null;
+    }
+    const cached = this.csvCache.get(symbol);
+    if (cached && cached.mtimeMs === mtimeMs) return cached.bars;
     const raw = this.read<Bar[] | null>(`csv/${symbol}.json`, null);
-    return Array.isArray(raw) ? raw : null;
+    const bars = Array.isArray(raw) ? raw : null;
+    this.csvCache.set(symbol, { mtimeMs, bars });
+    return bars;
   }
 
   saveCsvBars(symbol: string, bars: Bar[]): void {
-    if (isValidSymbol(symbol)) this.write(`csv/${symbol}.json`, bars);
+    if (!isValidSymbol(symbol)) return;
+    this.csvCache.delete(symbol);
+    this.write(`csv/${symbol}.json`, bars);
   }
 
   removeCsvBars(symbol: string): void {
-    if (isValidSymbol(symbol)) rmSync(join(this.root, 'csv', `${symbol}.json`), { force: true });
+    if (!isValidSymbol(symbol)) return;
+    this.csvCache.delete(symbol);
+    rmSync(join(this.root, 'csv', `${symbol}.json`), { force: true });
   }
 
   listCsvSymbols(): string[] {
