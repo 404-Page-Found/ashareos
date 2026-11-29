@@ -79,7 +79,7 @@ jobs:
           fi
           flags="--draft --generate-notes --verify-tag"
           case "$TAG" in *-*) flags="$flags --prerelease" ;; esac
-          gh release create "$TAG" --title "AShareOS $TAG" $flags
+          gh release create "$TAG" --title "$TAG" $flags
 
   build:
     name: Build and upload (${{ matrix.os }})
