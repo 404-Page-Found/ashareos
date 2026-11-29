@@ -1,0 +1,64 @@
+appId: io.github.ashareos.app
+productName: AShareOS
+copyright: Copyright © 2026 AShareOS Contributors
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**
+  - package.json
+  - LICENSE
+  - NOTICE
+  - "!dist/**/*.map"
+
+asar: true
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+# Update metadata (latest.yml / latest-mac.yml / latest-linux.yml, plus beta*.yml for
+# pre-release versions) is uploaded next to the installers on GitHub Releases, where
+# electron-updater looks for it.
+publish:
+  provider: github
+  owner: 404-Page-Found
+  repo: ashareos
+  releaseType: draft
+generateUpdatesFilesForAllChannels: true
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  installerLanguages: [zh_CN]
+  language: "2052"
+
+portable:
+  artifactName: ${productName}-${version}-portable-${arch}.${ext}
+
+mac:
+  category: public.app-category.finance
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+
+linux:
+  category: Finance
+  maintainer: 404-Page-Found <139850808+404-Page-Found@users.noreply.github.com>
+  synopsis: A 股技术指标规则预测（仅供学习研究）
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
