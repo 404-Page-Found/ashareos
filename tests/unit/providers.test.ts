@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createCsvProvider } from '../../src/main/providers/csvProvider';
 import { BARS_TTL_MS, DataService, QUOTE_TTL_MS } from '../../src/main/providers/dataService';
 import type { DataCacheStore, StoredBars } from '../../src/main/providers/dataService';
-import { parseEastmoneyBars, parseEastmoneyQuotes, toSecId } from '../../src/main/providers/eastmoney';
+import { fromSecId, parseEastmoneyBars, parseEastmoneyQuotes, parseEastmoneySearch, toSecId } from '../../src/main/providers/eastmoney';
 import { createHttpClient } from '../../src/main/providers/http';
 import { RateLimiter, TtlCache } from '../../src/main/providers/limits';
-import { parseTencentBars, parseTencentQuotes, parseTencentSearch } from '../../src/main/providers/tencent';
+import { createTencentProvider, parseTencentBars, parseTencentQuotes, parseTencentSearch, toTencentQuoteCode } from '../../src/main/providers/tencent';
 import { ProviderError } from '../../src/main/providers/types';
 import type { DataProvider } from '../../src/main/providers/types';
 import type { Bar, ProviderId, Quote } from '../../src/shared/types';
@@ -28,6 +28,36 @@ describe('Eastmoney parsers', () => {
     expect(toSecId('SH600519')).toBe('1.600519');
     expect(toSecId('SZ000001')).toBe('0.000001');
     expect(toSecId('BJ430047')).toBe('0.430047');
+  });
+
+  it('maps other markets to quote ids and back', () => {
+    const pairs: [string, string][] = [
+      ['HK00700', '116.00700'], ['USAAPL.OQ', '105.AAPL'], ['USBRK.B.N', '106.BRK_B'], ['USSPY.AM', '107.SPY'],
+      ['EM118.AU9999', '118.AU9999'], ['EM113.aum', '113.aum'], ['SH510300', '1.510300'], ['BJ920002', '0.920002'],
+    ];
+    for (const [symbol, secId] of pairs) {
+      expect(toSecId(symbol)).toBe(secId);
+      expect(fromSecId(secId)).toBe(symbol);
+    }
+    expect(toSecId('HKHSI')).toBe('100.HSI');
+    expect(toSecId('US.DJI')).toBeNull();
+    expect(toSecId('USTCEHY.PS')).toBeNull();
+    expect(fromSecId('nonsense')).toBeNull();
+  });
+
+  it('parses search results of any market', () => {
+    const text =
+      '{"QuotationCodeTable":{"Data":[{"Code":"AU9999","Name":"黄金9999","QuoteID":"118.AU9999","SecurityTypeName":"现货"},{"Code":"600519","Name":"贵州茅台","QuoteID":"1.600519"},{"Code":"x","Name":"无代码","QuoteID":""}],"Status":0}}';
+    expect(parseEastmoneySearch(text)).toEqual([
+      { symbol: 'EM118.AU9999', name: '黄金9999', kind: 'other' },
+      { symbol: 'SH600519', name: '贵州茅台', kind: 'stock' },
+    ]);
+    expect(parseEastmoneySearch('{"QuotationCodeTable":{"Data":null}}')).toEqual([]);
+  });
+
+  it('parses quotes for non-numeric codes', () => {
+    const text = '{"data":{"diff":[{"f2":782.0,"f3":-0.26,"f4":-2.0,"f5":3940,"f6":30688862.0,"f12":"AU9999","f13":118,"f14":"黄金9999","f15":787.5,"f16":775.0,"f17":785.0,"f18":784.0,"f124":1795804197}]}}';
+    expect(parseEastmoneyQuotes(text, ['EM118.AU9999', 'US.DJI'])).toMatchObject([{ symbol: 'EM118.AU9999', name: '黄金9999', price: 782 }]);
   });
 
   it('parses quotes and maps them back to the requested symbols', () => {
@@ -80,10 +110,37 @@ describe('Tencent parsers', () => {
     expect(() => parseTencentBars(TX_BARS_INDEX, 'SH600519')).toThrowError(expect.objectContaining({ kind: 'empty' }));
   });
 
-  it('keeps only A-share stocks and indices from search results', () => {
+  it('parses Hong Kong and US quotes with their own clocks and amount field', () => {
+    // Head and fields 30–37 are from real responses; the order-book fields in between are zeroed.
+    const line = (head: string, tail: string) => `${head}~${new Array(23).fill('0').join('~')}~${tail}`;
+    const text = [
+      `v_hk00700="${line('100~腾讯控股~00700~352.000~341.000~340.000~35593034.0', '2026/11/27 16:09:04~11.000~3.23~353.400~339.600~352.000~35593034.0~12403560872.650')}";`,
+      `v_usAAPL="${line('200~苹果~AAPL.OQ~358.54~355.58~358.21~22683910', '2026-11-27 13:00:01~2.96~0.83~359.50~355.64~USD~22683910~8121644199')}";`,
+      `v_us.DJI="${line('200~道琼斯~.DJI~50774.94~50182.95~50458.86~365405114', '2026-11-27 13:38:45~591.99~1.18~50830.19~50398.29~USD~365405114~18511153086536')}";`,
+    ].join('\n');
+    expect(['USAAPL.OQ', 'USBRK.B.N', 'US.DJI', 'HK00700', 'EM118.AU9999'].map(toTencentQuoteCode)).toEqual(['usAAPL', 'usBRK.B', 'us.DJI', 'hk00700', null]);
+    const quotes = parseTencentQuotes(text, ['HK00700', 'USAAPL.OQ', 'US.DJI']);
+    expect(quotes.map((q) => [q.symbol, q.price, q.changePct, q.amount, q.time])).toEqual([
+      ['HK00700', 352, 3.23, 12403560872.65, '2026-11-27T08:09:04.000Z'],
+      ['USAAPL.OQ', 358.54, 0.83, 8121644199, '2026-11-27T18:00:01.000Z'],
+      ['US.DJI', 50774.94, 1.18, 18511153086536, '2026-11-27T18:38:45.000Z'],
+    ]);
+  });
+
+  it('reads US bars under the suffixed key and ignores extra row fields', () => {
+    const text = '{"code":0,"data":{"usAAPL.OQ":{"qfqday":[["2026-11-27","358.21","358.54","359.50","355.64","22683910.00",{},"0.39"]]}}}';
+    expect(parseTencentBars(text, 'USAAPL.OQ')).toEqual([{ date: '2026-11-27', open: 358.21, close: 358.54, high: 359.5, low: 355.64, volume: 22683910 }]);
+  });
+
+  it('keeps exchange-listed results of every market and drops open-end funds', () => {
     expect(parseTencentSearch(TX_SEARCH)).toEqual([
       { symbol: 'SH000001', name: '上证指数', kind: 'index' },
       { symbol: 'SZ000001', name: '平安银行', kind: 'stock' },
+      { symbol: 'HK01833', name: '平安好医生', kind: 'stock' },
+    ]);
+    expect(parseTencentSearch('v_hint="us~aapl.oq~\\u82f9\\u679c~pg~GP^sh~510300~ETF~x~ETF"')).toEqual([
+      { symbol: 'USAAPL.OQ', name: '苹果', kind: 'stock' },
+      { symbol: 'SH510300', name: 'ETF', kind: 'fund' },
     ]);
     expect(parseTencentSearch('v_hint="N";')).toEqual([]);
   });
@@ -319,6 +376,31 @@ describe('DataService', () => {
     expect(quotes.quotes.map((q) => q.source)).toEqual(['csv', 'eastmoney']);
     expect(quotes.quotes[0]).toMatchObject({ price: 2, prevClose: 1, changePct: 100, time: '2020-01-03T15:00:00+08:00' });
     expect(quotes.errors).toEqual([]);
+  });
+
+  it('merges search results from every enabled provider', async () => {
+    const tx = provider('tencent', { search: async () => [{ symbol: 'SH600547', name: '山东黄金', kind: 'stock' }] });
+    const em = provider('eastmoney', {
+      search: async () => [
+        { symbol: 'SH600547', name: '山东黄金', kind: 'stock' },
+        { symbol: 'EM118.AU9999', name: '黄金9999', kind: 'other' },
+      ],
+    });
+    const service = new DataService({ providers: { tencent: tx, eastmoney: em }, store: memoryStore().store, priority: () => ['tencent', 'eastmoney'] });
+    expect((await service.search('黄金')).items.map((item) => item.symbol)).toEqual(['SH600547', 'EM118.AU9999']);
+  });
+
+  it('reports no data and no error for a symbol none of the enabled providers covers', async () => {
+    const http = { getText: vi.fn() };
+    const service = new DataService({
+      providers: { tencent: createTencentProvider(http, new RateLimiter(0)) },
+      store: memoryStore().store,
+      priority: () => ['tencent'],
+    });
+    expect(await service.getBars('EM118.AU9999')).toMatchObject({ bars: [], source: null, errors: [] });
+    expect(await service.getQuotes(['EM118.AU9999'])).toMatchObject({ quotes: [], missing: ['EM118.AU9999'], errors: [] });
+    expect((await service.search('118.AU9999')).items).toEqual([]);
+    expect(http.getText).toHaveBeenCalledTimes(1);
   });
 
   it('always offers a typed code in search, even when the search provider fails', async () => {

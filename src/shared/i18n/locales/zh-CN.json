@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "AShareOS",
-    "tagline": "A 股技术指标规则预测",
+    "tagline": "技术指标规则预测",
     "disclaimerShort": "仅供学习研究，不构成投资建议。",
     "offlineMode": "离线模式",
     "loading": "加载中…",
@@ -23,7 +23,9 @@
   },
   "kind": {
     "stock": "股票",
-    "index": "指数"
+    "index": "指数",
+    "fund": "基金",
+    "other": "其他"
   },
   "provider": {
     "eastmoney": "东方财富",
@@ -48,6 +50,7 @@
     "stale": "缓存",
     "staleNotice": "无法连接数据源，当前显示的是 {time} 获取的本地缓存数据，行情与预测可能已过时。",
     "noData": "暂无数据。请检查网络连接和“设置”中已启用的数据源，或在“自选”页导入 CSV 历史数据。",
+    "noProvider": "已启用的数据源都没有这个标的的数据。黄金现货、期货等品种只有东方财富提供，可在“设置 → 数据源优先级”中启用；也可以导入 CSV 历史数据。",
     "noSymbol": "自选列表为空，请先在“自选”页添加股票或指数。",
     "sourceErrors": "数据源异常：{details}",
     "errorItem": "{provider}（{kind}）",
@@ -56,12 +59,12 @@
   },
   "watchlist": {
     "title": "自选列表",
-    "searchLabel": "搜索股票或指数",
-    "searchPlaceholder": "代码、名称或拼音，如 600519",
+    "searchLabel": "搜索股票、指数、基金等标的",
+    "searchPlaceholder": "代码、名称或拼音，如 600519、00700、AAPL",
     "search": "搜索",
     "searching": "搜索中…",
-    "noResults": "没有找到匹配的 A 股股票或指数。",
-    "searchFailed": "搜索服务暂不可用，可直接输入 6 位代码（指数请加 sh/sz 前缀）。",
+    "noResults": "没有找到匹配的标的。腾讯证券覆盖沪深京、港股和美股；黄金现货、期货等其他品种需要在“设置”中启用东方财富后才能搜索。",
+    "searchFailed": "部分搜索服务暂不可用。沪深京标的可直接输入 6 位代码（指数请加 sh/sz 前缀）。",
     "add": "添加",
     "added": "已添加",
     "remove": "移除",
@@ -109,6 +112,7 @@
     "rulesFired": "触发的规则",
     "viewDetails": "查看指标详情",
     "notEnoughBars": "历史数据不足：至少需要 {min} 根日线，当前只有 {count} 根。",
+    "preCloseUnsupported": "尾盘模式只适用于沪深京市场的标的，当前标的按普通模式计算。",
     "provisional": "已使用最新价 {price}（{time}）作为当日临时收盘价；成交量按已交易时长折算为全天估计（×{scale}）。",
     "preCloseInWindow": "当前处于尾盘时段（{start}–{end}，北京时间）。",
     "preCloseOutOfWindow": "当前不在尾盘时段（{start}–{end}，北京时间），结果仅供参考：盘中数据不完整，休市后等同于按当日收盘价计算。",
@@ -260,13 +264,13 @@
     "providers": "数据源优先级",
     "providersHint": "只使用已勾选的数据源，并按从上到下的顺序依次尝试；前一个失败或无数据时自动切换到下一个。“本地 CSV”只对已导入的标的生效。",
     "providerEnable": "启用 {name}",
-    "eastmoneyNote": "东方财富默认关闭：其行情接口没有公开的使用授权，且数据域名的 robots.txt 声明禁止自动化访问（Disallow: /）。启用前请阅读其法律声明，并自行确认您的使用方式合规。",
+    "eastmoneyNote": "东方财富默认关闭：其行情接口没有公开的使用授权，且数据域名的 robots.txt 声明禁止自动化访问（Disallow: /）。黄金现货、期货等沪深京、港股、美股以外的品种只有它提供。启用前请阅读其法律声明，并自行确认您的使用方式合规。",
     "moveUp": "上移 {name}",
     "moveDown": "下移 {name}",
     "horizon": "默认预测周期",
     "preClose": "尾盘模式",
     "preCloseEnable": "启用尾盘模式",
-    "preCloseHint": "启用后，用最新价作为当日临时收盘价，预测下一交易日。时间为北京时间。",
+    "preCloseHint": "启用后，用最新价作为当日临时收盘价，预测下一交易日。时间为北京时间，只适用于沪深京市场的标的。",
     "preCloseStart": "开始时间",
     "preCloseEnd": "截止时间",
     "preCloseInvalid": "开始时间不能晚于截止时间。",

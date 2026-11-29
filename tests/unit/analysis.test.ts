@@ -63,6 +63,15 @@ describe('analyse', () => {
     expect(result.preClose.merge?.provisional).toBe(false);
   });
 
+  it('pre-close mode does not apply outside the A-share markets', () => {
+    const settings = { ...DEFAULT_SETTINGS, horizon: 10, preClose: { ...DEFAULT_SETTINGS.preClose, enabled: true } };
+    const result = analyse({ ...base, symbol: 'HK00700', settings });
+    expect(result.preClose).toMatchObject({ supported: false, enabled: false, merge: null });
+    expect(result.horizon).toBe(10);
+    // 14:46 in Hong Kong: the session is open, so the partial bar is left out and no price limit applies.
+    expect(result.prediction).toEqual(predict(history, { horizon: 10, targetKind: 'close', priceLimit: null }));
+  });
+
   it('returns no prediction when history is too short', () => {
     const result = analyse({ ...base, bars: history.slice(-30), settings: DEFAULT_SETTINGS });
     expect(result.prediction).toBeNull();

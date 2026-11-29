@@ -3,7 +3,7 @@
  * caching, de-duplication of concurrent requests, and a persistent cache that
  * keeps the app usable offline.
  */
-import { isValidSymbol, kindOf, normalizeSymbol } from '../../shared/symbols';
+import { isAShare, isValidSymbol, kindOf, normalizeSymbol } from '../../shared/symbols';
 import type {
   Bar,
   BarsResult,
@@ -187,11 +187,13 @@ export class DataService {
     if (text === '') return { items: [], errors: [] };
     const items: Security[] = [];
     const errors: ProviderFailure[] = [];
+    // Providers cover different markets, so every enabled one is asked and the results merged.
     for (const provider of this.ordered()) {
       if (!provider.search) continue;
       try {
-        items.push(...(await provider.search(text)));
-        break;
+        for (const item of await provider.search(text)) {
+          if (!items.some((existing) => existing.symbol === item.symbol)) items.push(item);
+        }
       } catch (error) {
         errors.push(toFailure(provider.id, error));
       }
@@ -199,7 +201,8 @@ export class DataService {
     const direct = normalizeSymbol(text);
     if (direct && !items.some((item) => item.symbol === direct)) {
       const { quotes } = await this.getQuotes([direct]);
-      items.unshift({ symbol: direct, name: quotes[0]?.name ?? direct, kind: kindOf(direct) });
+      // Outside the A-share code ranges a typed code is only offered when some source knows it.
+      if (quotes[0] || isAShare(direct)) items.unshift({ symbol: direct, name: quotes[0]?.name ?? direct, kind: kindOf(direct) });
     }
     return { items: items.slice(0, 20), errors };
   }

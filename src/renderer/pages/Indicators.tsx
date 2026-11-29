@@ -1,4 +1,5 @@
 import { t, tDynamic } from '../../shared/i18n';
+import { priceDigits } from '../../shared/symbols';
 import type { AppContext } from '../App';
 import { BarsGate, DataStatus, SecurityPicker, hasBars } from '../components/common';
 import { fmtCompact, fmtFixed, fmtParams, fmtSigned } from '../format';
@@ -7,10 +8,11 @@ export function IndicatorsPage({ ctx }: { ctx: AppContext }) {
   const { selected, bars, analysis } = ctx;
   const indicators = analysis?.indicators ?? null;
   const prediction = analysis?.prediction ?? null;
+  const digits = selected ? priceDigits(selected.symbol) : 2;
   const last = (analysis?.bars.length ?? 0) - 1;
   const lastBar = analysis?.bars[last];
   const at = (series: number[] | undefined) => series?.[last];
-  const join = (values: (number | undefined)[], format: (v: number | undefined) => string = fmtFixed) => values.map((v) => format(v)).join(' / ');
+  const join = (values: (number | undefined)[], format: (v: number | undefined) => string = (v) => fmtFixed(v, digits)) => values.map((v) => format(v)).join(' / ');
 
   const atrValue = at(indicators?.atr14);
   const rows: [string, string][] = indicators
@@ -22,7 +24,7 @@ export function IndicatorsPage({ ctx }: { ctx: AppContext }) {
         [t('indicators.name.boll'), join([at(indicators.boll.upper), at(indicators.boll.mid), at(indicators.boll.lower)])],
         [
           t('indicators.name.atr'),
-          `${fmtFixed(atrValue)} / ${fmtFixed(atrValue !== undefined && lastBar ? (atrValue / lastBar.close) * 100 : undefined)}%`,
+          `${fmtFixed(atrValue, digits)} / ${fmtFixed(atrValue !== undefined && lastBar ? (atrValue / lastBar.close) * 100 : undefined)}%`,
         ],
         [t('indicators.name.volRatio'), fmtFixed(at(indicators.volRatio))],
         [t('indicators.name.obv'), join([at(indicators.obv), at(indicators.obvMa20)], fmtCompact)],
@@ -93,7 +95,7 @@ export function IndicatorsPage({ ctx }: { ctx: AppContext }) {
                           <td className={`num ${tone}`}>
                             {fmtSigned(rule.score, 2)} <span className="small">{t(stance)}</span>
                           </td>
-                          <td>{tDynamic(`rule.reason.${rule.reason}`, fmtParams(rule.params), 'rule.reason.insufficient')}</td>
+                          <td>{tDynamic(`rule.reason.${rule.reason}`, fmtParams(rule.params, digits), 'rule.reason.insufficient')}</td>
                         </tr>
                       );
                     })}

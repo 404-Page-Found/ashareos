@@ -20,10 +20,12 @@ const MA_PERIODS = [5, 10, 20] as const;
 interface Props {
   name: string;
   bars: readonly Bar[];
+  /** Decimals for prices. */
+  digits?: number;
 }
 
 /** Candlestick chart with MA5/10/20 and volume, drawn as plain SVG. Red = up, green = down (A-share convention). */
-export function KlineChart({ name, bars }: Props) {
+export function KlineChart({ name, bars, digits = 2 }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
   const view = useMemo(() => {
@@ -78,23 +80,23 @@ export function KlineChart({ name, bars }: Props) {
       <figcaption className="chart-legend">
         <span className="chart-date">{shown.date}</span>
         <span>
-          {t('chart.open')} <b className={tone}>{fmtFixed(shown.open)}</b>
+          {t('chart.open')} <b className={tone}>{fmtFixed(shown.open, digits)}</b>
         </span>
         <span>
-          {t('chart.high')} <b className={tone}>{fmtFixed(shown.high)}</b>
+          {t('chart.high')} <b className={tone}>{fmtFixed(shown.high, digits)}</b>
         </span>
         <span>
-          {t('chart.low')} <b className={tone}>{fmtFixed(shown.low)}</b>
+          {t('chart.low')} <b className={tone}>{fmtFixed(shown.low, digits)}</b>
         </span>
         <span>
-          {t('chart.close')} <b className={tone}>{fmtFixed(shown.close)}</b>
+          {t('chart.close')} <b className={tone}>{fmtFixed(shown.close, digits)}</b>
         </span>
         <span>
           {t('chart.volume')} <b>{fmtCompact(shown.volume)}</b>
         </span>
         {mas.map(({ period, values }) => (
           <span key={period} className={`ma ma${period}`}>
-            MA{period} {fmtFixed(values[shownIndex])}
+            MA{period} {fmtFixed(values[shownIndex], digits)}
           </span>
         ))}
       </figcaption>
@@ -111,7 +113,7 @@ export function KlineChart({ name, bars }: Props) {
             <g key={i}>
               <line className="grid" x1={PAD_LEFT} x2={WIDTH - PAD_RIGHT} y1={y(price)} y2={y(price)} />
               <text className="axis" x={WIDTH - PAD_RIGHT + 6} y={y(price) + 4}>
-                {fmtFixed(price)}
+                {fmtFixed(price, digits)}
               </text>
             </g>
           );

@@ -1,7 +1,7 @@
-export type SecurityKind = 'stock' | 'index';
+export type SecurityKind = 'stock' | 'index' | 'fund' | 'other';
 
 export interface Security {
-  /** Canonical symbol: market prefix + 6-digit code, e.g. SH600519, SZ399001. */
+  /** Canonical symbol, e.g. SH600519, HK00700, USAAPL.OQ, EM118.AU9999 (see symbols.ts). */
   symbol: string;
   name: string;
   kind: SecurityKind;

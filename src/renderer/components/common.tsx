@@ -59,7 +59,7 @@ export function BarsGate({ selected, bars }: { selected: Security | null; bars: 
   if (!bars.result || bars.result.bars.length === 0) {
     return (
       <div>
-        <p className="empty">{t('data.noData')}</p>
+        <p className="empty">{t(bars.result && bars.result.errors.length === 0 ? 'data.noProvider' : 'data.noData')}</p>
         {bars.result && bars.result.errors.length > 0 && (
           <p className="notice error" role="alert">
             {t('data.sourceErrors', { details: describeErrors(bars.result.errors) })}

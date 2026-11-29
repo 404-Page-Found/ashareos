@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { t, tDynamic } from '../../shared/i18n';
+import { priceDigits } from '../../shared/symbols';
 import type { SearchResult } from '../../shared/types';
 import { api } from '../api';
 import type { AppContext } from '../App';
@@ -131,7 +132,7 @@ export function WatchlistPage({ ctx }: { ctx: AppContext }) {
                         <span className="muted small">{item.symbol}</span>
                       </button>
                     </th>
-                    <td className={`num ${tone}`}>{fmtPrice(quote?.price)}</td>
+                    <td className={`num ${tone}`}>{fmtPrice(quote?.price, priceDigits(item.symbol))}</td>
                     <td className={`num ${tone}`}>{quote && quote.price > 0 ? fmtPct(quote.changePct) : '--'}</td>
                     <td className="small">
                       {quote ? (
@@ -140,7 +141,7 @@ export function WatchlistPage({ ctx }: { ctx: AppContext }) {
                           {quote.stale && <span className="badge warn">{t('data.stale')}</span>}
                         </>
                       ) : (
-                        <span className="muted">{quotes ? t('data.quoteMissing') : t('app.loading')}</span>
+                        <span className="muted">{quotes?.missing.includes(item.symbol) ? t('data.quoteMissing') : t('app.loading')}</span>
                       )}
                     </td>
                     <td>
@@ -179,7 +180,7 @@ export function WatchlistPage({ ctx }: { ctx: AppContext }) {
         )}
         {hasBars(bars) && selected ? (
           <>
-            <KlineChart name={selected.name} bars={bars.result.bars} />
+            <KlineChart name={selected.name} bars={bars.result.bars} digits={priceDigits(selected.symbol)} />
             <DataStatus result={bars.result} />
           </>
         ) : (

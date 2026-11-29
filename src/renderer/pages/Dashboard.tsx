@@ -2,6 +2,7 @@ import { t, tDynamic } from '../../shared/i18n';
 import { DIRECTION_THRESHOLD, MIN_BARS } from '../../shared/rules/engine';
 import type { Direction } from '../../shared/rules/engine';
 import { HORIZON_OPTIONS } from '../../shared/settings';
+import { isAShare, priceDigits } from '../../shared/symbols';
 import type { AppContext } from '../App';
 import { BarsGate, DataStatus, Disclaimer, SecurityPicker, hasBars } from '../components/common';
 import { fmtFixed, fmtParams, fmtPct, fmtPrice, fmtSigned, fmtTime } from '../format';
@@ -12,6 +13,9 @@ const ARROW: Record<Direction, string> = { up: '▲', down: '▼', neutral: '■
 export function DashboardPage({ ctx }: { ctx: AppContext }) {
   const { settings, selected, bars, analysis } = ctx;
   const pre = settings.preClose;
+  const preSupported = !selected || isAShare(selected.symbol);
+  const preActive = pre.enabled && preSupported;
+  const digits = selected ? priceDigits(selected.symbol) : 2;
   const prediction = analysis?.prediction ?? null;
   const merge = analysis?.preClose.merge ?? null;
   const quote = selected ? ctx.quoteOf(selected.symbol) : undefined;
@@ -24,21 +28,21 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
       <section className="panel controls" aria-label={t('dashboard.title')}>
         <SecurityPicker watchlist={ctx.watchlist} selected={selected} onSelect={ctx.select} />
 
-        <fieldset className="field" disabled={pre.enabled}>
+        <fieldset className="field" disabled={preActive}>
           <legend>{t('dashboard.horizon')}</legend>
           <div className="segmented" data-testid="horizon-selector">
             {HORIZON_OPTIONS.map((n) => (
               <button
                 key={n}
-                className={!pre.enabled && settings.horizon === n ? 'active' : undefined}
-                aria-pressed={!pre.enabled && settings.horizon === n}
+                className={!preActive && settings.horizon === n ? 'active' : undefined}
+                aria-pressed={!preActive && settings.horizon === n}
                 onClick={() => void ctx.updateSettings({ horizon: n })}
               >
                 {t('dashboard.horizonOption', { n })}
               </button>
             ))}
           </div>
-          {pre.enabled && <p className="muted small">{t('dashboard.horizonLockedByPreClose')}</p>}
+          {preActive && <p className="muted small">{t('dashboard.horizonLockedByPreClose')}</p>}
         </fieldset>
 
         <label className="toggle">
@@ -52,14 +56,20 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
         </label>
       </section>
 
-      {pre.enabled && (
+      {pre.enabled && !preSupported && (
+        <p className="notice warn" role="status">
+          {t('dashboard.preCloseUnsupported')}
+        </p>
+      )}
+
+      {preActive && (
         <section className="panel" aria-label={t('dashboard.preCloseToggle')}>
           <p className={analysis?.preClose.inWindow ? 'notice ok' : 'notice warn'} role="status">
             {t(analysis?.preClose.inWindow ? 'dashboard.preCloseInWindow' : 'dashboard.preCloseOutOfWindow', { start: pre.start, end: pre.end })}
           </p>
           {merge?.provisional && quote && (
             <p className="muted">
-              {t('dashboard.provisional', { price: fmtPrice(quote.price), time: fmtTime(quote.time), scale: fmtFixed(merge.volumeScale) })}
+              {t('dashboard.provisional', { price: fmtPrice(quote.price, digits), time: fmtTime(quote.time), scale: fmtFixed(merge.volumeScale) })}
             </p>
           )}
           {merge && !merge.provisional && analysis && (
@@ -89,7 +99,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
                 {t(`direction.${prediction.direction}`)}
               </span>
               <span className="card-hint">
-                {pre.enabled ? t('dashboard.nextSession') : t('dashboard.horizonLabel', { n: prediction.horizon })}
+                {preActive ? t('dashboard.nextSession') : t('dashboard.horizonLabel', { n: prediction.horizon })}
               </span>
             </div>
             <div className="card">
@@ -108,11 +118,11 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
             <div className="card wide">
               <span className="card-label">{t(prediction.target.kind === 'close' ? 'dashboard.targetClose' : 'dashboard.targetRange')}</span>
               <span className="card-value">
-                {fmtPrice(prediction.target.low)} – {fmtPrice(prediction.target.high)}
+                {fmtPrice(prediction.target.low, digits)} – {fmtPrice(prediction.target.high, digits)}
               </span>
               <span className="card-hint">
-                {t('dashboard.targetMid', { price: fmtPrice(prediction.target.mid) })}（
-                {fmtPct((prediction.target.mid / prediction.basePrice - 1) * 100)}） · {t('dashboard.basePrice')} {fmtPrice(prediction.basePrice)} ·{' '}
+                {t('dashboard.targetMid', { price: fmtPrice(prediction.target.mid, digits) })}（
+                {fmtPct((prediction.target.mid / prediction.basePrice - 1) * 100)}） · {t('dashboard.basePrice')} {fmtPrice(prediction.basePrice, digits)} ·{' '}
                 {t('dashboard.asOf', { date: prediction.asOf })}
               </span>
             </div>
@@ -130,7 +140,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
                   <span>
                     <b>{t(`rule.name.${rule.id}`)}</b>
                     {'：'}
-                    {tDynamic(`rule.reason.${rule.reason}`, fmtParams(rule.params), 'rule.reason.insufficient')}
+                    {tDynamic(`rule.reason.${rule.reason}`, fmtParams(rule.params, digits), 'rule.reason.insufficient')}
                   </span>
                 </li>
               ))}

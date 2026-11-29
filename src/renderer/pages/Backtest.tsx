@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { runBacktest } from '../../shared/backtest';
 import type { BacktestReport } from '../../shared/backtest';
 import { t } from '../../shared/i18n';
-import { SESSION_CLOSE_MINUTES, completedBars, toChinaTime } from '../../shared/preclose';
+import { completedBars, liveCutoffDate } from '../../shared/preclose';
 import { MIN_BARS } from '../../shared/rules/engine';
 import type { Direction } from '../../shared/rules/engine';
 import { HORIZON_OPTIONS } from '../../shared/settings';
@@ -50,14 +50,10 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
   const { selected, bars, settings } = ctx;
   const [horizon, setHorizon] = useState(settings.horizon);
 
-  // Only completed sessions are scored. Depend on the date and open/closed state rather than the
-  // ticking clock so the backtest is not recomputed every few seconds.
-  const { date, minutes } = toChinaTime(ctx.now);
-  const sessionOpen = minutes < SESSION_CLOSE_MINUTES;
-  const history = useMemo(
-    () => completedBars(bars.result?.bars ?? [], { date, minutes: sessionOpen ? 0 : SESSION_CLOSE_MINUTES, weekday: 0 }),
-    [bars.result, date, sessionOpen],
-  );
+  // Only completed sessions are scored. The cutoff is a date string, so the backtest is not
+  // recomputed on every tick of the clock.
+  const cutoff = selected ? liveCutoffDate(selected.symbol, ctx.now) : '';
+  const history = useMemo(() => completedBars(bars.result?.bars ?? [], cutoff), [bars.result, cutoff]);
   const report = useMemo(
     () => (selected && history.length > 0 ? runBacktest(history, { horizon, targetKind: 'close', priceLimit: priceLimit(selected.symbol, selected.name) }) : null),
     [history, horizon, selected],

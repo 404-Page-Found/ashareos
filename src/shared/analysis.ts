@@ -2,11 +2,11 @@
  * Turns raw data (daily bars + latest quote) and settings into the inputs and
  * outputs shown on the prediction and indicator screens.
  */
-import { completedBars, isInPreCloseWindow, mergeLiveBar, toChinaTime } from './preclose';
+import { completedBars, isInPreCloseWindow, liveCutoffDate, mergeLiveBar, toChinaTime } from './preclose';
 import type { LiveMerge } from './preclose';
 import { MIN_BARS, computeIndicators, evaluateAt } from './rules/engine';
 import type { IndicatorSet, Prediction, TargetKind } from './rules/engine';
-import { priceLimit } from './symbols';
+import { isAShare, priceLimit } from './symbols';
 import type { Bar, Quote, Settings } from './types';
 
 export interface AnalysisInput {
@@ -26,6 +26,9 @@ export interface Analysis {
   horizon: number;
   targetKind: TargetKind;
   preClose: {
+    /** False for markets other than Shanghai/Shenzhen/Beijing. */
+    supported: boolean;
+    /** Pre-close mode is switched on and supported for this security. */
     enabled: boolean;
     inWindow: boolean;
     /** Null when pre-close mode is off. */
@@ -41,8 +44,10 @@ export interface Analysis {
 export function analyse(input: AnalysisInput): Analysis {
   const { settings } = input;
   const now = toChinaTime(input.now);
-  const completed = completedBars(input.bars, now);
-  const enabled = settings.preClose.enabled;
+  const completed = completedBars(input.bars, liveCutoffDate(input.symbol, input.now));
+  // The pre-close window and volume scaling are defined on the A-share session.
+  const supported = isAShare(input.symbol);
+  const enabled = settings.preClose.enabled && supported;
   const merge = enabled ? mergeLiveBar(completed, input.quote) : null;
   const bars = merge ? merge.bars : completed;
   const horizon = enabled ? 1 : settings.horizon;
@@ -60,6 +65,6 @@ export function analyse(input: AnalysisInput): Analysis {
     prediction,
     horizon,
     targetKind,
-    preClose: { enabled, inWindow: isInPreCloseWindow(now, settings.preClose.start, settings.preClose.end), merge },
+    preClose: { supported, enabled, inWindow: isInPreCloseWindow(now, settings.preClose.start, settings.preClose.end), merge },
   };
 }

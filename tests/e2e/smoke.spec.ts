@@ -101,6 +101,15 @@ test('dashboard shows the disclaimer, a prediction, and the pre-close toggle', a
   await page.getByTestId('preclose-toggle').uncheck();
 });
 
+test('search explains what is covered when nothing matches', async () => {
+  await page.getByTestId('nav-watchlist').click();
+  await page.getByRole('searchbox').fill('AU9999');
+  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  // Offline, the search provider fails; the hint about direct codes is shown instead of a dead end.
+  await expect(page.locator('.search-results')).toContainText('搜索服务暂不可用');
+  await page.locator('.search-results').getByRole('button', { name: '关闭' }).click();
+});
+
 test('indicator details explain every rule', async () => {
   await page.getByTestId('nav-indicators').click();
   const rows = page.getByTestId('rules-table').locator('tbody tr');

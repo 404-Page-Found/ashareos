@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsvBars } from '../../src/shared/csv';
-import { completedBars, isInPreCloseWindow, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed } from '../../src/shared/preclose';
+import { completedBars, isInPreCloseWindow, liveCutoffDate, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed } from '../../src/shared/preclose';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/shared/settings';
-import { kindOf, normalizeSymbol, priceLimit } from '../../src/shared/symbols';
+import { isAShare, isValidSymbol, kindOf, normalizeSymbol, priceDigits, priceLimit } from '../../src/shared/symbols';
 import type { Bar, Quote } from '../../src/shared/types';
 
 describe('China time and the pre-close window', () => {
@@ -99,13 +99,32 @@ describe('completedBars', () => {
     { date: '2026-11-27', open: 11, high: 12, low: 11, close: 12, volume: 300 },
   ];
 
+  const at = (symbol: string, iso: string) => completedBars(bars, liveCutoffDate(symbol, new Date(iso)));
+
   it('drops today’s bar while the session is still open', () => {
-    expect(completedBars(bars, { date: '2026-11-27', minutes: 14 * 60 + 59, weekday: 5 })).toEqual(bars.slice(0, 1));
+    expect(at('SH600519', '2026-11-27T14:59:00+08:00')).toEqual(bars.slice(0, 1));
   });
 
   it('keeps it from the close onwards and on later days', () => {
-    expect(completedBars(bars, { date: '2026-11-27', minutes: 15 * 60, weekday: 5 })).toEqual(bars);
-    expect(completedBars(bars, { date: '2026-11-28', minutes: 600, weekday: 6 })).toEqual(bars);
+    expect(at('SH600519', '2026-11-27T15:00:00+08:00')).toEqual(bars);
+    expect(at('SH600519', '2026-11-28T10:00:00+08:00')).toEqual(bars);
+  });
+
+  it('uses each market’s own clock and closing time', () => {
+    // 15:30 in China: Shanghai has closed, Hong Kong (16:00) has not.
+    expect(at('HK00700', '2026-11-27T15:30:00+08:00')).toEqual(bars.slice(0, 1));
+    expect(at('HK00700', '2026-11-27T16:00:00+08:00')).toEqual(bars);
+    // New York: 15:59 on the 27th is already the 28th in China.
+    expect(liveCutoffDate('USAAPL.OQ', new Date('2026-11-27T15:59:00-05:00'))).toBe('2026-11-27');
+    expect(at('USAAPL.OQ', '2026-11-27T16:00:00-05:00')).toEqual(bars);
+  });
+
+  it('treats today and later as unfinished for markets with unknown hours', () => {
+    const withNight = [...bars, { ...bars[1]!, date: '2026-11-30' }];
+    const sunday = liveCutoffDate('EM118.AU9999', new Date('2026-11-29T12:00:00+08:00'));
+    expect(sunday).toBe('2026-11-29');
+    expect(completedBars(withNight, sunday)).toEqual(bars);
+    expect(completedBars(bars, liveCutoffDate('EM118.AU9999', new Date('2026-11-27T23:00:00+08:00')))).toEqual(bars.slice(0, 1));
   });
 });
 
@@ -193,8 +212,38 @@ describe('symbols', () => {
     expect(normalizeSymbol('sz000001')).toBe('SZ000001');
     expect(normalizeSymbol('300750.SZ')).toBe('SZ300750');
     expect(normalizeSymbol('sh.000001')).toBe('SH000001');
-    expect(normalizeSymbol('12345')).toBeNull();
+    expect(normalizeSymbol('1234')).toBeNull();
     expect(normalizeSymbol('AAPL')).toBeNull();
+  });
+
+  it('accepts symbols of other markets and rejects malformed ones', () => {
+    for (const ok of ['SH510300', 'HK00700', 'HKHSI', 'USAAPL.OQ', 'USBRK.B.N', 'US.DJI', 'EM118.AU9999', 'EM113.aum', 'EM106.BRK_B']) {
+      expect(isValidSymbol(ok)).toBe(true);
+    }
+    for (const bad of ['AU9999', 'SH60051', 'hk00700', 'US', 'USAAPL.', 'US..DJI', 'EM118.', 'EM118./x', 'EM118.AU9999/../x', 'US' + 'A'.repeat(30), 42, null]) {
+      expect(isValidSymbol(bad)).toBe(false);
+    }
+    expect([isAShare('BJ920002'), isAShare('HK00700'), isAShare('EM118.AU9999')]).toEqual([true, false, false]);
+  });
+
+  it('normalises codes of other markets', () => {
+    expect(normalizeSymbol('510300')).toBe('SH510300');
+    expect(normalizeSymbol('159915')).toBe('SZ159915');
+    expect(normalizeSymbol('00700')).toBe('HK00700');
+    expect(normalizeSymbol('700.hk')).toBe('HK00700');
+    expect(normalizeSymbol('0700.hk')).toBe('HK00700');
+    expect(normalizeSymbol('usaapl.oq')).toBe('USAAPL.OQ');
+    expect(normalizeSymbol('118.AU9999')).toBe('EM118.AU9999');
+    expect(normalizeSymbol('em113.aum')).toBe('EM113.aum');
+    expect(normalizeSymbol('AU9999')).toBeNull();
+  });
+
+  it('classifies and formats by market', () => {
+    expect(['SH510300', 'SZ159915', 'SH113050', 'HK00700', 'HKHSI', 'USAAPL.OQ', 'US.DJI', 'EM118.AU9999', 'EM100.HSI'].map(kindOf)).toEqual([
+      'fund', 'fund', 'other', 'stock', 'index', 'stock', 'index', 'other', 'index',
+    ]);
+    expect(['SH600519', 'SH000001', 'SH510300', 'HK00700', 'EM118.AU9999'].map(priceDigits)).toEqual([2, 2, 3, 3, 3]);
+    expect(['SH510300', 'HK00700', 'USAAPL.OQ', 'EM118.AU9999'].map((s) => priceLimit(s))).toEqual([null, null, null, null]);
   });
 
   it('tells indices from stocks by market prefix', () => {
