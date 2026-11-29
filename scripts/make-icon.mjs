@@ -1,5 +1,6 @@
 // Generates build/icon.png (1024×1024), the source electron-builder converts to .ico/.icns.
 // Dependency-free: draws a rounded square with three candlesticks and encodes the PNG by hand.
+import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
