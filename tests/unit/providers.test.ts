@@ -274,6 +274,15 @@ describe('http client', () => {
     expect(outside).toHaveBeenCalledTimes(1);
   });
 
+  it('cancels the body of a redirect it does not read before following it', async () => {
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    const redirect = { ok: false, status: 302, headers: new Headers({ location: 'https://push2delay.eastmoney.com/api' }), body: { cancel } } as unknown as Response;
+    const fetchImpl = vi.fn().mockResolvedValueOnce(redirect).mockResolvedValueOnce(new Response('ok'));
+    const http = createHttpClient({ userAgent, fetchImpl: fetchImpl as unknown as typeof fetch });
+    await expect(http.getText('https://push2.eastmoney.com/x')).resolves.toBe('ok');
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps timeouts and dropped connections while reading the body', async () => {
     const body = (error: Error) => ({ ok: true, status: 200, headers: new Headers(), arrayBuffer: () => Promise.reject(error) }) as unknown as Response;
     const timeout = Object.assign(new Error('t'), { name: 'TimeoutError' });

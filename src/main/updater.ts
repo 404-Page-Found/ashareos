@@ -16,6 +16,9 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
  */
 export class Updater {
   private status: UpdateStatus;
+  private channel: UpdateChannel | null = null;
+  /** Channel the current download was started on; its events are ignored once the channel changes. */
+  private downloadChannel: UpdateChannel | null = null;
 
   constructor(private readonly options: UpdaterOptions) {
     this.status = options.disabledReason ? { state: 'disabled', reason: options.disabledReason } : { state: 'idle' };
@@ -26,8 +29,14 @@ export class Updater {
     autoUpdater.on('checking-for-update', () => this.set({ state: 'checking' }));
     autoUpdater.on('update-available', (info) => this.set({ state: 'available', version: info.version }));
     autoUpdater.on('update-not-available', (info) => this.set({ state: 'not-available', version: info.version }));
-    autoUpdater.on('download-progress', (progress) => this.set({ state: 'downloading', percent: Math.round(progress.percent) }));
-    autoUpdater.on('update-downloaded', (info) => this.set({ state: 'downloaded', version: info.version }));
+    autoUpdater.on('download-progress', (progress) => {
+      if (this.isStaleDownload()) return;
+      this.set({ state: 'downloading', percent: Math.round(progress.percent) });
+    });
+    autoUpdater.on('update-downloaded', (info) => {
+      if (this.isStaleDownload()) return;
+      this.set({ state: 'downloaded', version: info.version });
+    });
     autoUpdater.on('error', (error) => this.set({ state: 'error', message: message(error) }));
   }
 
@@ -43,13 +52,19 @@ export class Updater {
   /** `beta` also accepts pre-releases; `latest` only stable releases. */
   setChannel(channel: UpdateChannel): void {
     if (this.options.disabledReason) return;
+    this.channel = channel;
     autoUpdater.channel = channel;
     autoUpdater.allowPrerelease = channel === 'beta';
     // Setting `channel` turns downgrades on; switching back to stable should not roll the app back.
     autoUpdater.allowDowngrade = false;
-    // An offer or download was found on the previous channel; it must be checked again before use.
-    if (this.status.state === 'available' || this.status.state === 'downloaded') this.set({ state: 'idle' });
+    // An offer or download from the previous channel no longer applies and must be checked again before use.
+    if (['available', 'downloading', 'downloaded'].includes(this.status.state)) this.set({ state: 'idle' });
   }
+
+  private isStaleDownload(): boolean {
+    return this.downloadChannel !== this.channel;
+  }
+
 
   async check(): Promise<UpdateStatus> {
     if (this.options.disabledReason) return this.status;
@@ -64,6 +79,7 @@ export class Updater {
 
   async download(): Promise<void> {
     if (this.options.disabledReason || this.status.state !== 'available') return;
+    this.downloadChannel = this.channel;
     this.set({ state: 'downloading', percent: 0 });
     try {
       await autoUpdater.downloadUpdate();

@@ -195,13 +195,16 @@ export class DataService {
     // An unreadable cache is left untouched rather than overwritten with partial data.
     const persisted = this.readPersistedQuotes();
     if (!persisted) return;
+    let changed = false;
     for (const quote of fresh) {
       if (quote.source === 'csv') continue;
       // Imported history must not replace a newer persisted quote.
       const existing = persisted[quote.symbol];
       if (existing && Date.parse(existing.time) > Date.parse(quote.time)) continue;
       persisted[quote.symbol] = quote;
+      changed = true;
     }
+    if (!changed) return;
     try {
       this.store.saveQuotes(persisted);
     } catch (error) {

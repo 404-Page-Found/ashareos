@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isCalendarDate } from '../shared/csv';
 import { sanitizeSettings } from '../shared/settings';
 import { MAJOR_INDICES, isValidSymbol, kindOf } from '../shared/symbols';
 import type { Bar, Quote, Security, Settings } from '../shared/types';
@@ -9,11 +10,18 @@ import type { DataCacheStore, StoredBars } from './providers/dataService';
 const isBar = (value: unknown): value is Bar => {
   if (typeof value !== 'object' || value === null) return false;
   const bar = value as Record<string, unknown>;
-  if (typeof bar.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(bar.date)) return false;
+  if (typeof bar.date !== 'string' || !isCalendarDate(bar.date)) return false;
   const { open, high, low, close, volume } = bar as Record<'open' | 'high' | 'low' | 'close' | 'volume', number>;
   if (![open, high, low, close, volume].every(Number.isFinite)) return false;
   if (bar.amount !== undefined && !Number.isFinite(bar.amount)) return false;
   return open > 0 && close > 0 && low > 0 && volume >= 0 && high >= Math.max(open, close) && low <= Math.min(open, close);
+};
+
+/** Drops invalid bars and keeps the last bar per date, sorted ascending, matching the CSV importer. */
+const usableBars = (raw: unknown[]): Bar[] => {
+  const byDate = new Map<string, Bar>();
+  for (const value of raw) if (isBar(value)) byDate.set(value.date, value);
+  return [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
 };
 
 /**
@@ -110,7 +118,8 @@ export class JsonStore implements DataCacheStore {
     const cached = this.csvCache.get(symbol);
     if (cached && cached.mtimeMs === mtimeMs) return cached.bars;
     const raw = this.read<unknown>(`csv/${symbol}.json`, null);
-    const bars = Array.isArray(raw) && raw.every(isBar) ? raw : null;
+    const usable = Array.isArray(raw) ? usableBars(raw) : [];
+    const bars = usable.length > 0 ? usable : null;
     this.csvCache.set(symbol, { mtimeMs, bars });
     return bars;
   }

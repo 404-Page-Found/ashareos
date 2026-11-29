@@ -197,6 +197,12 @@ describe('parseCsvBars', () => {
     expect(skipped).toEqual([{ line: 1, reason: 'before header' }]);
   });
 
+  it('takes the delimiter from the header when a preamble line has none', () => {
+    const { bars, skipped } = parseCsvBars('note: exported today\nclose;date;open;high;low;volume\n10;2024-01-02;9;10;8;900\n');
+    expect(bars).toEqual([{ date: '2024-01-02', open: 9, high: 10, low: 8, close: 10, volume: 900 }]);
+    expect(skipped).toEqual([{ line: 1, reason: 'before header' }]);
+  });
+
   it('splits quoted fields that contain thousands separators', () => {
     const { bars, skipped } = parseCsvBars('date,open,high,low,close,volume,amount\n2024-01-02,"1,000.5","1,010","990","1,005","12,000","1,234,567"\n');
     expect(skipped).toEqual([]);

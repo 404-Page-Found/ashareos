@@ -20,6 +20,13 @@ const HEADER_ALIASES: Record<Column, string[]> = {
 const DEFAULT_ORDER: Column[] = ['date', 'open', 'high', 'low', 'close', 'volume', 'amount'];
 const REQUIRED: Column[] = ['date', 'open', 'high', 'low', 'close', 'volume'];
 
+/** True only for a real YYYY-MM-DD calendar date, so 2024-02-31 is rejected. */
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
 function normalizeDate(raw: string): string | null {
   const text = raw.trim().split(/[ T]/)[0] ?? '';
   const m = /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})$/.exec(text);
@@ -85,10 +92,19 @@ export function parseCsvBars(text: string): CsvParseResult {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const skipped: CsvParseResult['skipped'] = [];
   const byDate = new Map<string, Bar>();
-  // One delimiter for the whole file, taken from its first non-blank line.
-  const delimiter = detectDelimiter(lines.find((line) => line.trim() !== '') ?? '');
+  // The header line sets the delimiter for the whole file; without a header, the first non-blank line does.
+  let delimiter = detectDelimiter(lines.find((line) => line.trim() !== '') ?? '');
+  let headerIndex = -1;
+  for (let index = 0; index < lines.length && headerIndex < 0; index++) {
+    const line = lines[index]!;
+    if (line.trim() === '') continue;
+    const candidate = detectDelimiter(line);
+    if (Object.keys(headerMapping(splitLine(line, candidate))).length > 0) {
+      headerIndex = index;
+      delimiter = candidate;
+    }
+  }
 
-  const headerIndex = lines.findIndex((line) => line.trim() !== '' && Object.keys(headerMapping(splitLine(line, delimiter))).length > 0);
   let mapping: Partial<Record<Column, number>>;
   let firstData = 0;
   if (headerIndex >= 0) {
