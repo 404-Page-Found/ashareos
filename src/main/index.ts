@@ -101,7 +101,7 @@ if (!app.requestSingleInstanceLock()) {
         csv: createCsvProvider((symbol) => store.loadCsvBars(symbol)),
       },
       store,
-      priority: () => settings.providerPriority,
+      priority: () => settings.providerPriority.filter((id) => !settings.disabledProviders.includes(id)),
     });
 
     const updater = new Updater({

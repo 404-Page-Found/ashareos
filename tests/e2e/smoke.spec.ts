@@ -120,14 +120,19 @@ test('backtest reports hit rate, error and drawdown', async () => {
 test('settings persist to disk', async () => {
   await page.getByTestId('nav-settings').click();
   await page.getByTestId('channel-select').selectOption('beta');
-  await page.getByRole('button', { name: '下移 东方财富' }).click();
-  await expect(page.getByTestId('provider-order').locator('li').first()).toContainText('腾讯证券');
+  await page.getByRole('button', { name: '下移 腾讯证券' }).click();
+  const order = page.getByTestId('provider-order').locator('li');
+  await expect(order.first()).toContainText('东方财富');
+  // Eastmoney is opt-in.
+  const eastmoney = page.getByRole('checkbox', { name: '启用 东方财富' });
+  await expect(eastmoney).not.toBeChecked();
+  await eastmoney.check();
   await expect(page.getByText('离线模式下不检查更新。')).toBeVisible();
 
   await expect
     .poll(() => {
       const saved = JSON.parse(readFileSync(join(userData, 'settings.json'), 'utf8'));
-      return [saved.update.channel, saved.providerPriority[0]];
+      return [saved.update.channel, saved.providerPriority[0], saved.disabledProviders];
     })
-    .toEqual(['beta', 'tencent']);
+    .toEqual(['beta', 'eastmoney', []]);
 });

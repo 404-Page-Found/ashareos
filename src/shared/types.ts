@@ -86,6 +86,8 @@ export type PreCloseTarget = 'nextClose' | 'nextRange';
 
 export interface Settings {
   providerPriority: ProviderId[];
+  /** Providers the user has switched off; skipped regardless of priority. */
+  disabledProviders: ProviderId[];
   /** Prediction horizon in trading days. */
   horizon: number;
   preClose: {

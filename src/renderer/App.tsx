@@ -106,7 +106,7 @@ function Shell({ boot }: { boot: Boot }) {
   const updateStatus = useUpdateStatus();
 
   const selected = watchlist.find((item) => item.symbol === selectedSymbol) ?? watchlist[0] ?? null;
-  const priorityKey = settings.providerPriority.join(',');
+  const priorityKey = `${settings.providerPriority.join(',')}|${settings.disabledProviders.join(',')}`;
   const symbols = useMemo(() => watchlist.map((item) => item.symbol), [watchlist]);
   const quotes = useQuotes(symbols, settings.refreshSeconds, priorityKey);
   const bars = useBars(selected?.symbol ?? null, `${priorityKey}:${barsVersion}`);

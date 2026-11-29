@@ -78,7 +78,8 @@ export function registerIpc(deps: IpcDeps): void {
     store.saveSettings(next);
     nativeTheme.themeSource = next.theme;
     if (next.update.channel !== before.update.channel) updater.setChannel(next.update.channel);
-    if (next.providerPriority.join() !== before.providerPriority.join()) data.invalidate();
+    const sources = (s: Settings) => `${s.providerPriority.join()}|${s.disabledProviders.join()}`;
+    if (sources(next) !== sources(before)) data.invalidate();
     return next;
   });
 

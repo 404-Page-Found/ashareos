@@ -45,6 +45,12 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
     void updateSettings({ providerPriority: order });
   };
 
+  const toggleProvider = (id: ProviderId, enabled: boolean) => {
+    const disabled = settings.disabledProviders.filter((item) => item !== id);
+    if (!enabled) disabled.push(id);
+    void updateSettings({ disabledProviders: disabled });
+  };
+
   const saveWindow = (nextStart: string, nextEnd: string) => {
     setStart(nextStart);
     setEnd(nextEnd);
@@ -83,7 +89,15 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
             const name = tDynamic(`provider.${id}`);
             return (
               <li key={id}>
-                <span>{name}</span>
+                <label className="toggle">
+                  <input
+                    type="checkbox"
+                    checked={!settings.disabledProviders.includes(id)}
+                    aria-label={t('settings.providerEnable', { name })}
+                    onChange={(event) => toggleProvider(id, event.target.checked)}
+                  />
+                  <span>{name}</span>
+                </label>
                 <span className="row-actions">
                   <button disabled={index === 0} aria-label={t('settings.moveUp', { name })} onClick={() => move(index, -1)}>
                     ↑
@@ -100,6 +114,9 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
             );
           })}
         </ol>
+        <p className="notice warn" role="note">
+          {t('settings.eastmoneyNote')}
+        </p>
         <label className="field inline">
           <span>{t('settings.refresh')}</span>
           <input

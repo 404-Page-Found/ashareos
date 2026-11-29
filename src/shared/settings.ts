@@ -6,8 +6,13 @@ export const ALL_PROVIDERS: readonly ProviderId[] = ['eastmoney', 'tencent', 'cs
 export const MIN_REFRESH_SECONDS = 5;
 export const MAX_REFRESH_SECONDS = 300;
 
+/**
+ * Eastmoney is off by default: its data hosts publish a robots.txt that disallows all automated
+ * access, so using it is an explicit opt-in by the user (see README, 数据来源).
+ */
 export const DEFAULT_SETTINGS: Settings = {
-  providerPriority: ['eastmoney', 'tencent', 'csv'],
+  providerPriority: ['tencent', 'eastmoney', 'csv'],
+  disabledProviders: ['eastmoney'],
   horizon: 5,
   preClose: {
     enabled: false,
@@ -39,6 +44,9 @@ export function sanitizeSettings(input: unknown, base: Settings = DEFAULT_SETTIN
     if (ALL_PROVIDERS.includes(id as ProviderId) && !priority.includes(id as ProviderId)) priority.push(id as ProviderId);
   }
 
+  const disabledRaw = Array.isArray(raw.disabledProviders) ? raw.disabledProviders : base.disabledProviders;
+  const disabled = ALL_PROVIDERS.filter((id) => disabledRaw.includes(id));
+
   const pre = isObject(raw.preClose) ? raw.preClose : {};
   let start = typeof pre.start === 'string' && parseHHmm(pre.start) !== null ? pre.start : base.preClose.start;
   let end = typeof pre.end === 'string' && parseHHmm(pre.end) !== null ? pre.end : base.preClose.end;
@@ -52,6 +60,7 @@ export function sanitizeSettings(input: unknown, base: Settings = DEFAULT_SETTIN
 
   return {
     providerPriority: priority,
+    disabledProviders: disabled,
     horizon: oneOf(raw.horizon, HORIZON_OPTIONS, base.horizon),
     preClose: {
       enabled: typeof pre.enabled === 'boolean' ? pre.enabled : base.preClose.enabled,

@@ -152,9 +152,11 @@ describe('parseCsvBars', () => {
 });
 
 describe('sanitizeSettings', () => {
-  it('returns defaults for junk input', () => {
+  it('returns defaults for junk input, with Eastmoney switched off until the user opts in', () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings('nope')).toEqual(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS.disabledProviders).toEqual(['eastmoney']);
+    expect(sanitizeSettings({ disabledProviders: [] }).disabledProviders).toEqual([]);
   });
 
   it('applies a partial patch on top of the current settings', () => {
@@ -173,7 +175,9 @@ describe('sanitizeSettings', () => {
       update: { channel: 'nightly' },
       preClose: { start: '15:30', end: '14:00', target: 'x' },
       providerPriority: ['tencent', 'evil', 'tencent'],
+      disabledProviders: ['csv', 'evil', 'csv'],
     });
+    expect(next.disabledProviders).toEqual(['csv']);
     expect(next.horizon).toBe(DEFAULT_SETTINGS.horizon);
     expect(next.theme).toBe('system');
     expect(next.refreshSeconds).toBe(5);
