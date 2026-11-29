@@ -1,0 +1,28 @@
+AShareOS
+Copyright 2026 AShareOS Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+AShareOS is not affiliated with, endorsed by, or sponsored by East Money
+Information Co., Ltd. (东方财富), Tencent (腾讯), any stock exchange, or any
+broker. Market data shown by the application is retrieved at the user's
+request from third-party public endpoints and remains the property of its
+respective owners; it is not distributed with this software.
+
+Third-party software
+--------------------
+Distributed builds of AShareOS include the following open-source components,
+each under its own license (the full license texts ship with the respective
+packages):
+
+  - Electron (MIT License) — https://github.com/electron/electron
+    Electron bundles Chromium and Node.js, which carry their own licenses;
+    see the LICENSES.chromium.html file included in distributed builds.
+  - React and React DOM (MIT License) — https://github.com/facebook/react
+  - electron-updater (MIT License) — https://github.com/electron-userland/electron-builder
+    and its runtime dependencies:
+      builder-util-runtime (MIT), debug (MIT), ms (MIT), fs-extra (MIT),
+      jsonfile (MIT), universalify (MIT), graceful-fs (BlueOak-1.0.0),
+      sax (BlueOak-1.0.0), js-yaml (MIT), argparse (Python-2.0),
+      lazy-val (MIT), lodash.escaperegexp (MIT), lodash.isequal (MIT),
+      semver (ISC), tiny-typed-emitter (MIT)

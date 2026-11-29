@@ -1,0 +1,70 @@
+/**
+ * Turns raw data (daily bars + latest quote) and settings into the inputs and
+ * outputs shown on the prediction and indicator screens.
+ */
+import { completedBars, isInPreCloseWindow, liveCutoffDate, mergeLiveBar, toChinaTime } from './preclose';
+import type { LiveMerge } from './preclose';
+import { MIN_BARS, computeIndicators, evaluateAt } from './rules/engine';
+import type { IndicatorSet, Prediction, TargetKind } from './rules/engine';
+import { isAShare, priceLimit } from './symbols';
+import type { Bar, Quote, Settings } from './types';
+
+export interface AnalysisInput {
+  symbol: string;
+  name: string;
+  bars: readonly Bar[];
+  quote: Quote | undefined;
+  settings: Pick<Settings, 'horizon' | 'preClose'>;
+  now: Date;
+}
+
+export interface Analysis {
+  /** The bars the prediction was computed from. */
+  bars: Bar[];
+  indicators: IndicatorSet | null;
+  prediction: Prediction | null;
+  horizon: number;
+  targetKind: TargetKind;
+  preClose: {
+    /** False for markets other than Shanghai/Shenzhen/Beijing. */
+    supported: boolean;
+    /** Pre-close mode is switched on and supported for this security. */
+    enabled: boolean;
+    inWindow: boolean;
+    /** Null when pre-close mode is off. */
+    merge: LiveMerge | null;
+  };
+}
+
+/**
+ * Standard mode: completed sessions only, configured horizon, closing-price target.
+ * Pre-close mode: the latest quote stands in for today's close and the
+ * prediction is for the next session (horizon 1) with the configured target.
+ */
+export function analyse(input: AnalysisInput): Analysis {
+  const { settings } = input;
+  const now = toChinaTime(input.now);
+  const completed = completedBars(input.bars, liveCutoffDate(input.symbol, input.now));
+  // The pre-close window and volume scaling are defined on the A-share session.
+  const supported = isAShare(input.symbol);
+  const enabled = settings.preClose.enabled && supported;
+  const merge = enabled ? mergeLiveBar(completed, input.quote, input.now) : null;
+  const bars = merge ? merge.bars : completed;
+  const horizon = enabled ? 1 : settings.horizon;
+  const targetKind: TargetKind = enabled && settings.preClose.target === 'nextRange' ? 'range' : 'close';
+
+  const indicators = bars.length > 0 ? computeIndicators(bars) : null;
+  const prediction =
+    indicators && bars.length >= MIN_BARS
+      ? evaluateAt(bars, indicators, bars.length - 1, { horizon, targetKind, priceLimit: priceLimit(input.symbol, input.name) })
+      : null;
+
+  return {
+    bars,
+    indicators,
+    prediction,
+    horizon,
+    targetKind,
+    preClose: { supported, enabled, inWindow: isInPreCloseWindow(now, settings.preClose.start, settings.preClose.end), merge },
+  };
+}

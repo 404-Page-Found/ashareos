@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>AShareOS — 开源的 A 股技术指标规则预测桌面应用</title>
+    <meta
+      name="description"
+      content="AShareOS 是一款开源、本地运行的桌面应用：用公开透明的技术指标规则，为 A 股股票和主要指数给出方向判断、目标区间与回测。仅供学习研究，不构成投资建议。"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f5f6f8;
+        --panel: #ffffff;
+        --border: #dfe3e8;
+        --text: #1c2026;
+        --muted: #5b6573;
+        --accent: #1f5fd1;
+        --accent-text: #ffffff;
+        --warn-bg: #fff4d6;
+        --warn-text: #6b4a00;
+        --warn-edge: #cf222e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #14171c;
+          --panel: #1d2128;
+          --border: #2f3640;
+          --text: #e6e9ee;
+          --muted: #9aa5b4;
+          --accent: #6ea0ff;
+          --accent-text: #0b1220;
+          --warn-bg: #3d3210;
+          --warn-text: #f5d778;
+          --warn-edge: #ff6b6b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+        line-height: 1.7;
+      }
+      a {
+        color: var(--accent);
+      }
+      .wrap {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      header {
+        padding: 56px 0 32px;
+        text-align: center;
+      }
+      header h1 {
+        font-size: 2.6rem;
+        margin: 0;
+      }
+      header p {
+        font-size: 1.15rem;
+        color: var(--muted);
+        max-width: 640px;
+        margin: 12px auto 24px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        justify-content: center;
+      }
+      .button {
+        display: inline-block;
+        padding: 10px 22px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-text);
+      }
+      .button:hover {
+        filter: brightness(1.08);
+      }
+      .platforms {
+        color: var(--muted);
+        font-size: 0.9rem;
+        margin-top: 12px;
+      }
+      .disclaimer {
+        background: var(--warn-bg);
+        color: var(--warn-text);
+        border-left: 4px solid var(--warn-edge);
+        border-radius: 8px;
+        padding: 14px 18px;
+        margin: 8px 0 36px;
+      }
+      .disclaimer h2 {
+        margin: 0 0 4px;
+        font-size: 1.05rem;
+      }
+      .disclaimer p {
+        margin: 0;
+      }
+      .shot {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+      }
+      section {
+        margin: 44px 0;
+      }
+      section > h2 {
+        font-size: 1.5rem;
+        margin: 0 0 14px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 14px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px 18px;
+      }
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 1.05rem;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .shots {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 14px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        color: var(--muted);
+        font-size: 0.9rem;
+        margin-top: 6px;
+      }
+      footer {
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.9rem;
+        padding: 24px 0 40px;
+        margin-top: 48px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>AShareOS</h1>
+        <p>开源、本地运行的 A 股桌面应用：用公开透明的技术指标规则，为股票和主要指数给出方向判断、目标区间与历史回测。</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/404-Page-Found/ashareos/releases">查看发布版本</a>
+          <a class="button" href="https://github.com/404-Page-Found/ashareos">GitHub 仓库</a>
+          <a class="button" href="https://github.com/404-Page-Found/ashareos#readme">使用文档</a>
+        </div>
+        <p class="platforms">支持 Windows（安装版 / 便携版）、macOS（DMG / ZIP）、Linux（AppImage / deb） · Apache-2.0 开源许可</p>
+      </header>
+
+      <main>
+        <aside class="disclaimer" role="note">
+          <h2>风险提示</h2>
+          <p>
+            AShareOS
+            的所有预测结果均由公开的技术指标规则机械计算得出，仅用于学习与研究，不构成任何投资建议、要约或收益承诺。技术指标无法预知未来，历史回测表现不代表未来结果。行情数据来自第三方公开接口，可能存在延迟、缺失或错误。股市有风险，投资需谨慎；据此操作，风险自担。
+          </p>
+        </aside>
+
+        <img class="shot" src="assets/dashboard.png" width="2534" height="1518" alt="AShareOS 预测看板：顶部是风险提示，下方显示方向判断、综合得分、置信度、目标收盘价区间，以及每条规则的触发原因" />
+
+        <section aria-labelledby="features">
+          <h2 id="features">功能</h2>
+          <div class="grid">
+            <div class="card">
+              <h3>自选与行情</h3>
+              <p>自选股票和指数（上证指数、深证成指、创业板指、沪深300、科创50 等），查看准实时行情与日K线、均线、成交量。也可以添加基金/ETF、港股、美股，以及黄金现货、期货等其他品种（后者需启用东方财富）。</p>
+            </div>
+            <div class="card">
+              <h3>规则化预测</h3>
+              <p>MA/EMA、MACD、RSI、KDJ、布林带、ATR、量比、OBV 八类指标按固定权重合成得分，给出涨 / 跌 / 中性判断、置信度和目标价区间。</p>
+            </div>
+            <div class="card">
+              <h3>每条规则都可解释</h3>
+              <p>没有黑箱模型。界面列出每条规则是否触发、得分多少、依据的具体数值，同样的数据永远得到同样的结果。</p>
+            </div>
+            <div class="card">
+              <h3>可配置的预测周期</h3>
+              <p>支持 1、3、5、10、20 个交易日的预测周期。</p>
+            </div>
+            <div class="card">
+              <h3>尾盘模式</h3>
+              <p>临近收盘（默认北京时间 14:30–15:00）用最新价代替当日收盘价，预测下一交易日的方向与目标区间；时段和目标定义都可调整。</p>
+            </div>
+            <div class="card">
+              <h3>历史回测</h3>
+              <p>对同一套规则做滚动回测，报告命中率、平均误差、信号最大回撤和区间覆盖率，如实展示规则的实际表现。</p>
+            </div>
+            <div class="card">
+              <h3>本地优先、可离线</h3>
+              <p>数据缓存在本机，断网也能启动并查看缓存。没有账号，不连接券商，不提供任何交易或下单功能。</p>
+            </div>
+            <div class="card">
+              <h3>多数据源与 CSV 导入</h3>
+              <p>数据源可排序、可开关，失败时自动切换并明确提示；也可以手动导入 CSV 日线数据。</p>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="screens">
+          <h2 id="screens">界面</h2>
+          <div class="shots">
+            <figure>
+              <img class="shot" src="assets/watchlist.png" width="2534" height="1518" loading="lazy" alt="自选列表与上证指数日K线图" />
+              <figcaption>自选列表与日K线</figcaption>
+            </figure>
+            <figure>
+              <img class="shot" src="assets/backtest.png" width="2534" height="1518" loading="lazy" alt="回测报告：命中率、平均误差、信号最大回撤等指标" />
+              <figcaption>回测报告</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section aria-labelledby="honest">
+          <h2 id="honest">它不能做什么</h2>
+          <div class="grid">
+            <div class="card">
+              <h3>不能预知涨跌</h3>
+              <p>技术指标规则的历史命中率通常只在 50% 上下。请先看回测页，再决定如何看待预测结果。</p>
+            </div>
+            <div class="card">
+              <h3>不是交易工具</h3>
+              <p>没有也不会加入券商、下单、账户相关功能。</p>
+            </div>
+            <div class="card">
+              <h3>数据并非官方授权</h3>
+              <p>行情来自第三方网站的公开接口，可能延迟或随时失效。各数据源的条款与限制见 <a href="https://github.com/404-Page-Found/ashareos#数据来源与使用条款">README</a>。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <p>
+          AShareOS 以 <a href="https://github.com/404-Page-Found/ashareos/blob/main/LICENSE">Apache-2.0</a> 许可开源 ·
+          <a href="https://github.com/404-Page-Found/ashareos/releases">全部版本</a> ·
+          <a href="https://github.com/404-Page-Found/ashareos/issues">问题反馈</a>
+        </p>
+        <p>本项目与东方财富、腾讯及任何交易所、券商均无关联。仅供学习研究，不构成投资建议。</p>
+      </footer>
+    </div>
+  </body>
+</html>
