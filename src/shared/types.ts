@@ -109,7 +109,7 @@ export type UpdateStatus =
   | { state: 'idle' }
   | { state: 'disabled'; reason: 'dev' | 'offline' }
   | { state: 'checking' }
-  | { state: 'available'; version: string; notes?: string }
+  | { state: 'available'; version: string }
   | { state: 'not-available'; version: string }
   | { state: 'downloading'; percent: number }
   | { state: 'downloaded'; version: string }

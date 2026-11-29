@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsvBars } from '../../src/shared/csv';
-import { isInPreCloseWindow, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed } from '../../src/shared/preclose';
+import { completedBars, isInPreCloseWindow, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed } from '../../src/shared/preclose';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/shared/settings';
 import { kindOf, normalizeSymbol, priceLimit } from '../../src/shared/symbols';
 import type { Bar, Quote } from '../../src/shared/types';
@@ -85,6 +85,27 @@ describe('mergeLiveBar', () => {
     ]) {
       expect(mergeLiveBar(bars, q).bars).toEqual(bars);
     }
+  });
+
+  it('does not append a live bar to history that is long out of date', () => {
+    expect(mergeLiveBar(bars, quote('2026-12-11T14:45:00+08:00')).bars).toHaveLength(3);
+    expect(mergeLiveBar(bars, quote('2026-12-12T14:45:00+08:00')).bars).toEqual(bars);
+  });
+});
+
+describe('completedBars', () => {
+  const bars: Bar[] = [
+    { date: '2026-11-26', open: 10, high: 12, low: 10, close: 11, volume: 1200 },
+    { date: '2026-11-27', open: 11, high: 12, low: 11, close: 12, volume: 300 },
+  ];
+
+  it('drops today’s bar while the session is still open', () => {
+    expect(completedBars(bars, { date: '2026-11-27', minutes: 14 * 60 + 59, weekday: 5 })).toEqual(bars.slice(0, 1));
+  });
+
+  it('keeps it from the close onwards and on later days', () => {
+    expect(completedBars(bars, { date: '2026-11-27', minutes: 15 * 60, weekday: 5 })).toEqual(bars);
+    expect(completedBars(bars, { date: '2026-11-28', minutes: 600, weekday: 6 })).toEqual(bars);
   });
 });
 

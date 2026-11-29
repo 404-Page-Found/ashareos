@@ -62,6 +62,25 @@ export function tradingMinutesElapsed(minutes: number): number {
   return morning + afternoon;
 }
 
+/** Session close, minutes since midnight China time. */
+export const SESSION_CLOSE_MINUTES = 15 * 60;
+/** Longest gap between the last daily bar and a live quote that still counts as "the next session" (covers long holidays). */
+export const MAX_LIVE_GAP_DAYS = 15;
+
+const daysBetween = (from: string, to: string): number =>
+  (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+
+/**
+ * Drop the last bar when it belongs to a session that is still in progress.
+ * Sources include today's partial bar during trading hours; the standard
+ * (non pre-close) prediction and the backtest only use completed sessions.
+ */
+export function completedBars(bars: readonly Bar[], now: ChinaTime): Bar[] {
+  const last = bars[bars.length - 1];
+  if (last && last.date === now.date && now.minutes < SESSION_CLOSE_MINUTES) return bars.slice(0, -1);
+  return bars.slice();
+}
+
 export interface LiveMerge {
   bars: Bar[];
   /** True when the last bar is a provisional bar built from the quote. */
@@ -76,8 +95,9 @@ export interface LiveMerge {
  * The quote replaces the last bar when both are for the same date and is
  * appended when it is newer. Mid-session volume is scaled to a full-session
  * estimate (× 240 / elapsed minutes) so volume-based indicators stay
- * comparable with completed days. A quote older than the last bar, or with a
- * non-positive price, leaves the series unchanged.
+ * comparable with completed days. A quote older than the last bar, far newer
+ * than it (the history is out of date, so a live bar would sit after a gap),
+ * or with a non-positive price, leaves the series unchanged.
  */
 export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined): LiveMerge {
   const unchanged: LiveMerge = { bars: bars.slice(), provisional: false, volumeScale: 1 };
@@ -87,6 +107,7 @@ export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined): Li
   const at = toChinaTime(instant);
   const last = bars[bars.length - 1];
   if (last && at.date < last.date) return unchanged;
+  if (last && daysBetween(last.date, at.date) > MAX_LIVE_GAP_DAYS) return unchanged;
 
   const elapsed = tradingMinutesElapsed(at.minutes);
   if (elapsed <= 0) return unchanged;
