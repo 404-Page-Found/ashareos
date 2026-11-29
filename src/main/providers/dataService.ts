@@ -201,6 +201,7 @@ export class DataService {
       // Imported history must not replace a newer persisted quote.
       const existing = persisted[quote.symbol];
       if (existing && Date.parse(existing.time) > Date.parse(quote.time)) continue;
+      if (existing && JSON.stringify(existing) === JSON.stringify(quote)) continue;
       persisted[quote.symbol] = quote;
       changed = true;
     }

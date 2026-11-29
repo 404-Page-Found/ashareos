@@ -27,6 +27,33 @@ export function isCalendarDate(value: string): boolean {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
+export type BarProblem = 'non-numeric value' | 'inconsistent OHLCV values';
+
+/** Why the numeric fields of a bar cannot be used, or null when they can. Shared by the importer and the stored-data reader. */
+export function barProblem(bar: Omit<Bar, 'date'>): BarProblem | null {
+  const { open, high, low, close, volume, amount } = bar;
+  if (![open, high, low, close, volume].every(Number.isFinite)) return 'non-numeric value';
+  if (amount !== undefined && !Number.isFinite(amount)) return 'non-numeric value';
+  if (open <= 0 || close <= 0 || low <= 0 || volume < 0 || high < Math.max(open, close) || low > Math.min(open, close)) {
+    return 'inconsistent OHLCV values';
+  }
+  return null;
+}
+
+/** Type guard for a parsed JSON value that must be a usable daily bar. */
+export function isValidBar(value: unknown): value is Bar {
+  if (typeof value !== 'object' || value === null) return false;
+  const bar = value as Bar;
+  return typeof bar.date === 'string' && isCalendarDate(bar.date) && barProblem(bar) === null;
+}
+
+/** Keeps the last bar per date and sorts ascending by date. */
+export function normalizeBars(bars: Bar[]): Bar[] {
+  const byDate = new Map<string, Bar>();
+  for (const bar of bars) byDate.set(bar.date, bar);
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 function normalizeDate(raw: string): string | null {
   const text = raw.trim().split(/[ T]/)[0] ?? '';
   const m = /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})$/.exec(text);
@@ -91,7 +118,7 @@ function headerMapping(cells: string[]): Partial<Record<Column, number>> {
 export function parseCsvBars(text: string): CsvParseResult {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const skipped: CsvParseResult['skipped'] = [];
-  const byDate = new Map<string, Bar>();
+  const bars: Bar[] = [];
   // The header line sets the delimiter for the whole file; without a header, the first non-blank line does.
   let delimiter = detectDelimiter(lines.find((line) => line.trim() !== '') ?? '');
   let headerIndex = -1;
@@ -99,7 +126,10 @@ export function parseCsvBars(text: string): CsvParseResult {
     const line = lines[index]!;
     if (line.trim() === '') continue;
     const candidate = detectDelimiter(line);
-    if (Object.keys(headerMapping(splitLine(line, candidate))).length > 0) {
+    const cells = splitLine(line, candidate);
+    // A data row, even a malformed one, is never a header; otherwise a value such as "open" in a date row would be taken as one.
+    if (cells.some((cell) => normalizeDate(cell) !== null)) continue;
+    if (Object.keys(headerMapping(cells)).length > 0) {
       headerIndex = index;
       delimiter = candidate;
     }
@@ -137,19 +167,23 @@ export function parseCsvBars(text: string): CsvParseResult {
       skipped.push({ line: index + 1, reason: 'invalid date' });
       continue;
     }
-    const [open, high, low, close, volume] = [num('open'), num('high'), num('low'), num('close'), num('volume')];
-    if (![open, high, low, close, volume].every(Number.isFinite)) {
-      skipped.push({ line: index + 1, reason: 'non-numeric value' });
-      continue;
-    }
-    if (open <= 0 || close <= 0 || low <= 0 || volume < 0 || high < Math.max(open, close) || low > Math.min(open, close)) {
-      skipped.push({ line: index + 1, reason: 'inconsistent OHLCV values' });
-      continue;
-    }
     const amount = num('amount');
-    byDate.set(date, { date, open, high, low, close, volume, ...(Number.isFinite(amount) ? { amount } : {}) });
+    const bar: Bar = {
+      date,
+      open: num('open'),
+      high: num('high'),
+      low: num('low'),
+      close: num('close'),
+      volume: num('volume'),
+      ...(Number.isFinite(amount) ? { amount } : {}),
+    };
+    const problem = barProblem(bar);
+    if (problem) {
+      skipped.push({ line: index + 1, reason: problem });
+      continue;
+    }
+    bars.push(bar);
   }
 
-  const bars = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-  return { bars, skipped };
+  return { bars: normalizeBars(bars), skipped };
 }

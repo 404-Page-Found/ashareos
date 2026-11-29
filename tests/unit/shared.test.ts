@@ -214,6 +214,12 @@ describe('parseCsvBars', () => {
     expect(skipped).toEqual([]);
     expect(bars[0]).toMatchObject({ date: '2024-01-02', open: 1000, high: 1010, low: 990, close: 1005, volume: 12000 });
   });
+
+  it('keeps the first data row when a later malformed row contains a column alias', () => {
+    const { bars, skipped } = parseCsvBars('2024-01-02,9,10,8,10,900\n2024-01-03,open,11,9,10,1000\n');
+    expect(bars).toEqual([{ date: '2024-01-02', open: 9, high: 10, low: 8, close: 10, volume: 900 }]);
+    expect(skipped).toEqual([{ line: 2, reason: 'non-numeric value' }]);
+  });
 });
 
 describe('sanitizeSettings', () => {

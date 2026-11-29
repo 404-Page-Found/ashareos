@@ -16,9 +16,10 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
  */
 export class Updater {
   private status: UpdateStatus;
-  private channel: UpdateChannel | null = null;
-  /** Channel the current download was started on; its events are ignored once the channel changes. */
-  private downloadChannel: UpdateChannel | null = null;
+  /** Bumped on every channel change; a check or download started under an older epoch is stale. */
+  private epoch = 0;
+  private checkEpoch: number | null = null;
+  private downloadEpoch: number | null = null;
 
   constructor(private readonly options: UpdaterOptions) {
     this.status = options.disabledReason ? { state: 'disabled', reason: options.disabledReason } : { state: 'idle' };
@@ -27,8 +28,8 @@ export class Updater {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.on('checking-for-update', () => this.set({ state: 'checking' }));
-    autoUpdater.on('update-available', (info) => this.set({ state: 'available', version: info.version }));
-    autoUpdater.on('update-not-available', (info) => this.set({ state: 'not-available', version: info.version }));
+    autoUpdater.on('update-available', (info) => this.setCheckResult({ state: 'available', version: info.version }));
+    autoUpdater.on('update-not-available', (info) => this.setCheckResult({ state: 'not-available', version: info.version }));
     autoUpdater.on('download-progress', (progress) => {
       if (this.isStaleDownload()) return;
       this.set({ state: 'downloading', percent: Math.round(progress.percent) });
@@ -37,7 +38,10 @@ export class Updater {
       if (this.isStaleDownload()) return;
       this.set({ state: 'downloaded', version: info.version });
     });
-    autoUpdater.on('error', (error) => this.set({ state: 'error', message: message(error) }));
+    autoUpdater.on('error', (error) => {
+      if (this.isStaleDownload()) return;
+      this.set(this.isStaleCheck() ? { state: 'idle' } : { state: 'error', message: message(error) });
+    });
   }
 
   private set(status: UpdateStatus): void {
@@ -52,7 +56,7 @@ export class Updater {
   /** `beta` also accepts pre-releases; `latest` only stable releases. */
   setChannel(channel: UpdateChannel): void {
     if (this.options.disabledReason) return;
-    this.channel = channel;
+    this.epoch++;
     autoUpdater.channel = channel;
     autoUpdater.allowPrerelease = channel === 'beta';
     // Setting `channel` turns downgrades on; switching back to stable should not roll the app back.
@@ -61,30 +65,43 @@ export class Updater {
     if (['available', 'downloading', 'downloaded'].includes(this.status.state)) this.set({ state: 'idle' });
   }
 
-  private isStaleDownload(): boolean {
-    return this.downloadChannel !== this.channel;
+  private isStaleCheck(): boolean {
+    return this.checkEpoch !== null && this.checkEpoch !== this.epoch;
   }
 
+  private isStaleDownload(): boolean {
+    return this.downloadEpoch !== null && this.downloadEpoch !== this.epoch;
+  }
+
+  /** A result from a check that started on another channel is dropped; the check is then idle again. */
+  private setCheckResult(status: UpdateStatus): void {
+    this.set(this.isStaleCheck() ? { state: 'idle' } : status);
+  }
 
   async check(): Promise<UpdateStatus> {
     if (this.options.disabledReason) return this.status;
     if (['checking', 'downloading', 'downloaded'].includes(this.status.state)) return this.status;
+    this.checkEpoch = this.epoch;
     try {
       await autoUpdater.checkForUpdates();
     } catch (error) {
-      this.set({ state: 'error', message: message(error) });
+      this.set(this.isStaleCheck() ? { state: 'idle' } : { state: 'error', message: message(error) });
+    } finally {
+      this.checkEpoch = null;
     }
     return this.status;
   }
 
   async download(): Promise<void> {
     if (this.options.disabledReason || this.status.state !== 'available') return;
-    this.downloadChannel = this.channel;
+    this.downloadEpoch = this.epoch;
     this.set({ state: 'downloading', percent: 0 });
     try {
       await autoUpdater.downloadUpdate();
     } catch (error) {
-      this.set({ state: 'error', message: message(error) });
+      if (!this.isStaleDownload()) this.set({ state: 'error', message: message(error) });
+    } finally {
+      this.downloadEpoch = null;
     }
   }
 

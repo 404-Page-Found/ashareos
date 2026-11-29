@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { JsonStore } from '../../src/main/store';
 import { createCsvProvider } from '../../src/main/providers/csvProvider';
 import { BARS_TTL_MS, DataService, QUOTE_TTL_MS } from '../../src/main/providers/dataService';
 import type { DataCacheStore, StoredBars } from '../../src/main/providers/dataService';
@@ -227,6 +231,46 @@ describe('CSV provider', () => {
     expect((await single.fetchQuotes(['SH600519']))[0]).toMatchObject({ price: 1.5, prevClose: 0, change: 0, changePct: 0, stale: true });
     const pair = createCsvProvider(() => [bar('2020-01-02', 1), bar('2020-01-03', 2)]);
     expect((await pair.fetchQuotes(['SH600519']))[0]).toMatchObject({ change: 1, changePct: 100, stale: true });
+  });
+});
+
+describe('JsonStore CSV bars', () => {
+  const symbol = 'SH600519';
+  const row = (date: string, close = 10) => ({ date, open: 9, high: Math.max(10, close), low: 8, close, volume: 900 });
+
+  const withStore = (test: (store: JsonStore, dir: string) => void) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ashareos-csv-'));
+    try {
+      test(new JsonStore(dir), dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  const writeCsv = (dir: string, content: unknown) => {
+    mkdirSync(join(dir, 'csv'), { recursive: true });
+    writeFileSync(join(dir, 'csv', `${symbol}.json`), JSON.stringify(content), 'utf8');
+  };
+
+  it('keeps valid bars from a mixed file, sorted with the last duplicate date winning', () => {
+    withStore((store, dir) => {
+      writeCsv(dir, [row('2024-01-03'), { ...row('2024-01-02'), close: 1, high: 1 }, row('2024-01-02', 10.5), { ...row('2024-01-04'), open: -1 }]);
+      expect(store.loadCsvBars(symbol)).toEqual([row('2024-01-02', 10.5), row('2024-01-03')]);
+    });
+  });
+
+  it('rejects impossible calendar dates', () => {
+    withStore((store, dir) => {
+      writeCsv(dir, [row('2024-02-31'), row('2024-02-29')]);
+      expect(store.loadCsvBars(symbol)).toEqual([row('2024-02-29')]);
+    });
+  });
+
+  it('returns null when no stored bar is usable', () => {
+    withStore((store, dir) => {
+      writeCsv(dir, [{ date: '2024-01-02', open: 'x' }]);
+      expect(store.loadCsvBars(symbol)).toBeNull();
+    });
   });
 });
 
