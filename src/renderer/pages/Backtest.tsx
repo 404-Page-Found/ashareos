@@ -9,7 +9,7 @@ import { HORIZON_OPTIONS } from '../../shared/settings';
 import { priceLimit } from '../../shared/symbols';
 import type { AppContext } from '../App';
 import { BarsGate, DataStatus, Disclaimer, SecurityPicker, hasBars } from '../components/common';
-import { fmtFixed, fmtPct } from '../format';
+import { fmtFixed, fmtPct, fmtSigned } from '../format';
 
 const DIRECTIONS: Direction[] = ['up', 'down', 'neutral'];
 const pct = (ratio: number | null): string => (ratio === null ? '--' : `${fmtFixed(ratio * 100, 1)}%`);
@@ -116,6 +116,18 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
               <span className="card-label">{t('backtest.signalReturn')}</span>
               <span className="card-value">{fmtPct(report.signalReturnPct)}</span>
               <span className="card-hint">{t('backtest.signalReturnHint')}</span>
+            </div>
+            <div className="card">
+              <span className="card-label">{t('backtest.buyHold')}</span>
+              <span className="card-value">{fmtPct(report.buyHoldReturnPct)}</span>
+              <span className="card-hint">{t('backtest.buyHoldHint')}</span>
+            </div>
+            <div className="card">
+              <span className="card-label">{t('backtest.excessReturn')}</span>
+              <span className="card-value">
+                {report.excessReturnPts === null ? '--' : `${fmtSigned(report.excessReturnPts)} ${t('backtest.pointsUnit')}`}
+              </span>
+              <span className="card-hint">{t('backtest.excessReturnHint')}</span>
             </div>
             <div className="card">
               <span className="card-label">{t('backtest.samples')}</span>
