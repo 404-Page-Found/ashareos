@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { t, tDynamic } from '../../shared/i18n';
+import { MAX_WATCHLIST, WATCHLIST_FULL_ERROR } from '../../shared/ipc';
 import { priceDigits } from '../../shared/symbols';
 import type { SearchResult } from '../../shared/types';
 import { api } from '../api';
@@ -39,7 +40,10 @@ export function WatchlistPage({ ctx }: { ctx: AppContext }) {
       ctx.setWatchlist(list);
       if (list.some((item) => item.symbol === symbol)) ctx.select(symbol);
     } catch (error) {
-      setMessage({ tone: 'error', text: t('watchlist.actionFailed', { message: errorMessage(error) }) });
+      const text = errorMessage(error).includes(WATCHLIST_FULL_ERROR)
+        ? t('watchlist.full', { max: MAX_WATCHLIST })
+        : t('watchlist.actionFailed', { message: errorMessage(error) });
+      setMessage({ tone: 'error', text });
     }
   };
 

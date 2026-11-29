@@ -42,8 +42,10 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
         let current = url;
         let response = await fetchImpl(current, { headers, signal, credentials: 'omit', redirect: 'manual' });
         for (let hops = 0; REDIRECT_STATUSES.has(response.status) && response.headers.get('location'); hops++) {
+          const location = response.headers.get('location')!;
+          await response.body?.cancel().catch(() => {});
           if (hops >= MAX_REDIRECTS) throw new ProviderError('http', 'too many redirects');
-          current = resolveLocation(response.headers.get('location')!, current);
+          current = resolveLocation(location, current);
           if (!isAllowed(current)) throw new ProviderError('http', 'redirected to a host outside the allowlist');
           response = await fetchImpl(current, { headers, signal, credentials: 'omit', redirect: 'manual' });
         }

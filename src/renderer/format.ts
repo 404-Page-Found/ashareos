@@ -28,7 +28,7 @@ export function fmtPct(value: number | undefined | null, digits = 2): string {
 export function fmtCompact(value: number | undefined | null, digits = 2): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return PLACEHOLDER;
   const abs = Math.abs(value);
-  const sign = value < 0 ? '−' : '';
+  const sign = value < 0 && Number(abs.toFixed(digits)) !== 0 ? '−' : '';
   if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)}${t('unit.yi')}`;
   if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(2)}${t('unit.wan')}`;
   const text = abs.toFixed(digits);

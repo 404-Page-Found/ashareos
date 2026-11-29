@@ -18,6 +18,7 @@ const LINKS: { id: ExternalLink; label: 'settings.repo' | 'settings.releases' | 
 export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateStatus: UpdateStatus }) {
   const { settings, updateSettings } = ctx;
   const [csvSymbols, setCsvSymbols] = useState<string[]>([]);
+  const [csvError, setCsvError] = useState<string | null>(null);
   // Time and number inputs are edited as drafts and saved only when valid.
   const [start, setStart] = useState(settings.preClose.start);
   const [end, setEnd] = useState(settings.preClose.end);
@@ -71,11 +72,13 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
   };
 
   const removeCsv = async (symbol: string) => {
+    setCsvError(null);
     try {
       setCsvSymbols(await api.invoke('csv:remove', symbol));
       ctx.reloadBars();
     } catch {
-      // Keep the current list when removal fails.
+      // The list is kept so the user still sees the symbol and can retry.
+      setCsvError(symbol);
     }
   };
 
@@ -236,6 +239,12 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
 
       <section className="panel" aria-labelledby="set-csv">
         <h2 id="set-csv">{t('settings.csv')}</h2>
+        {csvError && (
+          <p className="notice error" role="alert">
+            {t('settings.csvRemoveFailed', { symbol: csvError })}{' '}
+            <button onClick={() => void removeCsv(csvError)}>{t('settings.csvRetry')}</button>
+          </p>
+        )}
         {csvSymbols.length === 0 ? (
           <p className="muted">{t('settings.csvEmpty')}</p>
         ) : (

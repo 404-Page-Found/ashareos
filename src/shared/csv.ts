@@ -30,8 +30,18 @@ function normalizeDate(raw: string): string | null {
   return date.toISOString().slice(0, 10);
 }
 
-function splitLine(line: string): string[] {
-  const delimiter = line.includes('\t') ? '\t' : line.includes(';') && !line.includes(',') ? ';' : ',';
+/** The delimiter is chosen from characters outside quoted fields, so "1,000" does not make a semicolon file look comma-separated. */
+function detectDelimiter(line: string): string {
+  let bare = '';
+  let quoted = false;
+  for (const ch of line) {
+    if (ch === '"') quoted = !quoted;
+    else if (!quoted) bare += ch;
+  }
+  return bare.includes('\t') ? '\t' : bare.includes(';') && !bare.includes(',') ? ';' : ',';
+}
+
+function splitLine(line: string, delimiter: string): string[] {
   const cells: string[] = [];
   let cell = '';
   let quoted = false;
@@ -75,12 +85,14 @@ export function parseCsvBars(text: string): CsvParseResult {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const skipped: CsvParseResult['skipped'] = [];
   const byDate = new Map<string, Bar>();
+  // One delimiter for the whole file, taken from its first non-blank line.
+  const delimiter = detectDelimiter(lines.find((line) => line.trim() !== '') ?? '');
 
-  const headerIndex = lines.findIndex((line) => line.trim() !== '' && Object.keys(headerMapping(splitLine(line))).length > 0);
+  const headerIndex = lines.findIndex((line) => line.trim() !== '' && Object.keys(headerMapping(splitLine(line, delimiter))).length > 0);
   let mapping: Partial<Record<Column, number>>;
   let firstData = 0;
   if (headerIndex >= 0) {
-    mapping = headerMapping(splitLine(lines[headerIndex]!));
+    mapping = headerMapping(splitLine(lines[headerIndex]!, delimiter));
     const absent = REQUIRED.filter((column) => mapping[column] === undefined);
     if (absent.length > 0) {
       return { bars: [], skipped: [{ line: headerIndex + 1, reason: `missing columns: ${absent.join(', ')}` }] };
@@ -96,7 +108,7 @@ export function parseCsvBars(text: string): CsvParseResult {
   for (let index = firstData; index < lines.length; index++) {
     const line = lines[index]!;
     if (line.trim() === '') continue;
-    const cells = splitLine(line);
+    const cells = splitLine(line, delimiter);
 
     const cell = (column: Column): string => {
       const at = mapping[column];

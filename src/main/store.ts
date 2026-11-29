@@ -5,6 +5,17 @@ import { MAJOR_INDICES, isValidSymbol, kindOf } from '../shared/symbols';
 import type { Bar, Quote, Security, Settings } from '../shared/types';
 import type { DataCacheStore, StoredBars } from './providers/dataService';
 
+/** Same invariants as the CSV importer, so a hand-edited or damaged file cannot reach the analysis code. */
+const isBar = (value: unknown): value is Bar => {
+  if (typeof value !== 'object' || value === null) return false;
+  const bar = value as Record<string, unknown>;
+  if (typeof bar.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(bar.date)) return false;
+  const { open, high, low, close, volume } = bar as Record<'open' | 'high' | 'low' | 'close' | 'volume', number>;
+  if (![open, high, low, close, volume].every(Number.isFinite)) return false;
+  if (bar.amount !== undefined && !Number.isFinite(bar.amount)) return false;
+  return open > 0 && close > 0 && low > 0 && volume >= 0 && high >= Math.max(open, close) && low <= Math.min(open, close);
+};
+
 /**
  * Local JSON storage under the app's userData directory:
  *   settings.json, watchlist.json, cache/quotes.json,
@@ -98,8 +109,8 @@ export class JsonStore implements DataCacheStore {
     }
     const cached = this.csvCache.get(symbol);
     if (cached && cached.mtimeMs === mtimeMs) return cached.bars;
-    const raw = this.read<Bar[] | null>(`csv/${symbol}.json`, null);
-    const bars = Array.isArray(raw) ? raw : null;
+    const raw = this.read<unknown>(`csv/${symbol}.json`, null);
+    const bars = Array.isArray(raw) && raw.every(isBar) ? raw : null;
     this.csvCache.set(symbol, { mtimeMs, bars });
     return bars;
   }

@@ -202,6 +202,12 @@ describe('parseCsvBars', () => {
     expect(skipped).toEqual([]);
     expect(bars[0]).toEqual({ date: '2024-01-02', open: 1000.5, high: 1010, low: 990, close: 1005, volume: 12000, amount: 1234567 });
   });
+
+  it('keeps quoted thousands separators intact when the file is semicolon-delimited', () => {
+    const { bars, skipped } = parseCsvBars('date;open;high;low;close;volume\n2024-01-02;"1,000";1010;990;1005;12000\n');
+    expect(skipped).toEqual([]);
+    expect(bars[0]).toMatchObject({ date: '2024-01-02', open: 1000, high: 1010, low: 990, close: 1005, volume: 12000 });
+  });
 });
 
 describe('sanitizeSettings', () => {

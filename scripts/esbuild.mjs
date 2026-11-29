@@ -27,24 +27,27 @@ export async function buildNode() {
 }
 
 export async function watchNode(onRebuild) {
-  // Each context's first build (watch mode builds once on start) is the initial build, not a rebuild.
-  let pendingInitial = 2;
-  let initialOk = true;
-  const plugin = {
+  // A context's first successful build is its initial build; only after both have one does Electron start.
+  const built = { main: false, preload: false };
+  let started = false;
+  const plugin = (name) => ({
     name: 'on-rebuild',
     setup(b) {
       b.onEnd((result) => {
-        const ok = result.errors.length === 0;
-        if (pendingInitial > 0) {
-          if (!ok) initialOk = false;
-          if (--pendingInitial === 0 && initialOk) onRebuild();
-        } else if (ok) {
+        if (result.errors.length > 0) return;
+        if (!built[name]) {
+          built[name] = true;
+          if (!started && built.main && built.preload) {
+            started = true;
+            onRebuild();
+          }
+        } else if (started) {
           onRebuild();
         }
       });
     },
-  };
-  const main = await context({ ...mainOptions, plugins: [plugin] });
-  const preload = await context({ ...preloadOptions, plugins: [plugin] });
+  });
+  const main = await context({ ...mainOptions, plugins: [plugin('main')] });
+  const preload = await context({ ...preloadOptions, plugins: [plugin('preload')] });
   await Promise.all([main.watch(), preload.watch()]);
 }

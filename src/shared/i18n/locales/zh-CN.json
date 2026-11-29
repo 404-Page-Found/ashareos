@@ -81,6 +81,7 @@
     "csvFailed": "导入失败：{message}",
     "csvNoRows": "文件中没有有效的日线数据",
     "actionFailed": "操作失败：{message}",
+    "full": "自选股已满（最多 {max} 只），请先删除部分股票后再添加。",
     "lastRefresh": "行情刷新于 {time}"
   },
   "chart": {
@@ -295,6 +296,8 @@
     "csvEmpty": "尚未导入任何 CSV 数据。",
     "csvRemove": "删除",
     "csvRemoveLabel": "删除 {symbol} 的 CSV 数据",
+    "csvRemoveFailed": "无法删除 {symbol} 的 CSV 数据。",
+    "csvRetry": "重试",
     "about": "关于",
     "version": "版本 {version}",
     "repo": "GitHub 仓库",

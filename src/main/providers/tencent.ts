@@ -5,7 +5,7 @@
  * Shanghai/Shenzhen/Beijing listings, Hong Kong and US stocks and indices.
  */
 import { wallTimeToInstant } from '../../shared/preclose';
-import { isAShare, isValidSymbol, kindOf, parseSymbol } from '../../shared/symbols';
+import { isValidSymbol, kindOf, parseSymbol } from '../../shared/symbols';
 import type { Market } from '../../shared/symbols';
 import type { Bar, Quote, Security } from '../../shared/types';
 import type { RateLimiter } from './limits';
@@ -79,7 +79,9 @@ export function parseTencentQuotes(text: string, symbols: string[]): Quote[] {
       const time = parseTimestamp(fields[30] ?? '', QUOTE_TIME_ZONE[parseSymbol(symbol)!.market]!);
       if (!time) continue;
       let amount = finite(fields[37]);
-      if (isAShare(symbol)) {
+      const market = parseSymbol(symbol)?.market;
+      // A-share and B-share listings on SH/SZ/BJ alike report turnover in 万元 with an exact yuan figure in field 35.
+      if (market === 'SH' || market === 'SZ' || market === 'BJ') {
         const exact = finite((fields[35] ?? '').split('/')[2]);
         amount = exact > 0 ? exact : amount * 10_000;
       }

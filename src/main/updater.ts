@@ -47,6 +47,8 @@ export class Updater {
     autoUpdater.allowPrerelease = channel === 'beta';
     // Setting `channel` turns downgrades on; switching back to stable should not roll the app back.
     autoUpdater.allowDowngrade = false;
+    // An offer or download was found on the previous channel; it must be checked again before use.
+    if (this.status.state === 'available' || this.status.state === 'downloaded') this.set({ state: 'idle' });
   }
 
   async check(): Promise<UpdateStatus> {

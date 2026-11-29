@@ -117,6 +117,17 @@ describe('Tencent parsers', () => {
     expect(parseTencentQuotes(`v_usAAPL="${fields.join('~')}";`, ['USAAPL.OQ'])).toEqual([]);
   });
 
+  it('uses the exact yuan turnover for B-shares as well as A-shares', () => {
+    const fields = new Array<string>(38).fill('0');
+    fields[1] = 'B股';
+    fields[3] = '1.5';
+    fields[30] = '20261127150003';
+    fields[35] = '1.5/1000/150000';
+    fields[37] = '15';
+    const [quote] = parseTencentQuotes(`v_sz200011="${fields.join('~')}";`, ['SZ200011']);
+    expect(quote?.amount).toBe(150000);
+  });
+
   it('parses stock (qfqday) and index (day) bars', () => {
     expect(parseTencentBars(TX_BARS_STOCK, 'SH600519')[0]).toEqual({
       date: '2026-11-26', open: 1470, close: 1469, high: 1473, low: 1456, volume: 32408,
@@ -348,6 +359,27 @@ describe('DataService', () => {
     const tx = provider('tencent', { fetchQuotes: async (s) => s.map((x) => quote(x, 'tencent')) });
     const service = new DataService({ providers: { eastmoney: em, tencent: tx }, store: memoryStore().store, priority: () => ['tencent', 'eastmoney'] });
     expect((await service.getQuotes(['SH600519'])).quotes[0]!.source).toBe('tencent');
+  });
+
+  it('never persists imported CSV quotes or serves them as the offline fallback', async () => {
+    const { store, state } = memoryStore();
+    const csv = provider('csv', { fetchQuotes: async (s) => s.map((x) => quote(x, 'csv')) });
+    const service = new DataService({ providers: { csv }, store, priority: () => ['csv'] });
+    await service.getQuotes(['SH600519']);
+    expect(state.quotes).toEqual({});
+
+    const offline = new DataService({ providers: {}, store: memoryStore({ quotes: { SH600519: quote('SH600519', 'csv') } }).store, priority: () => [] });
+    expect((await offline.getQuotes(['SH600519'])).missing).toEqual(['SH600519']);
+  });
+
+  it('still returns live quotes when the persisted quote cache cannot be read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store: DataCacheStore = { ...memoryStore().store, loadQuotes: () => { throw new Error('EACCES'); } };
+    const tx = provider('tencent', { fetchQuotes: async (s) => s.map((x) => quote(x, 'tencent')) });
+    const service = new DataService({ providers: { tencent: tx }, store, priority: () => ['tencent'] });
+    const result = await service.getQuotes(['SH600519']);
+    expect(result.quotes[0]).toMatchObject({ source: 'tencent' });
+    expect(result.errors).toEqual([]);
   });
 
   it('serves stale cached quotes when every provider is down, and lists symbols with no data', async () => {

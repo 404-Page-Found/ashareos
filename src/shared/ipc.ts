@@ -15,6 +15,11 @@ import type {
   UpdateStatus,
 } from './types';
 
+/** Largest watchlist the app keeps; `watchlist:add` refuses to grow it beyond this. */
+export const MAX_WATCHLIST = 200;
+/** Error text thrown by the main process when the watchlist is full; the renderer maps it to a localized message. */
+export const WATCHLIST_FULL_ERROR = 'watchlist-full';
+
 export interface IpcContract {
   'app:info': { args: []; result: AppInfo };
   'app:openExternal': { args: [target: ExternalLink]; result: void };

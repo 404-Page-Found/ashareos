@@ -1,4 +1,5 @@
 import { t, tDynamic } from '../../shared/i18n';
+import { MIN_BARS } from '../../shared/rules/engine';
 import { priceDigits } from '../../shared/symbols';
 import type { AppContext } from '../App';
 import { BarsGate, DataStatus, SecurityPicker, hasBars } from '../components/common';
@@ -39,33 +40,35 @@ export function IndicatorsPage({ ctx }: { ctx: AppContext }) {
         {lastBar && <span className="muted">{t('dashboard.asOf', { date: lastBar.date })}</span>}
       </section>
 
-      {!hasBars(bars) || !indicators ? (
+      {!hasBars(bars) || !analysis ? (
         <section className="panel">
           <BarsGate selected={selected} bars={bars} />
         </section>
       ) : (
         <>
-          <section className="panel" aria-labelledby="indicator-values">
-            <h2 id="indicator-values">{t('indicators.values')}</h2>
-            <table className="plain">
-              <thead>
-                <tr>
-                  <th scope="col">{t('indicators.colIndicator')}</th>
-                  <th scope="col" className="num">
-                    {t('indicators.colValue')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(([name, value]) => (
-                  <tr key={name}>
-                    <th scope="row">{name}</th>
-                    <td className="num">{value}</td>
+          {indicators && (
+            <section className="panel" aria-labelledby="indicator-values">
+              <h2 id="indicator-values">{t('indicators.values')}</h2>
+              <table className="plain">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('indicators.colIndicator')}</th>
+                    <th scope="col" className="num">
+                      {t('indicators.colValue')}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+                </thead>
+                <tbody>
+                  {rows.map(([name, value]) => (
+                    <tr key={name}>
+                      <th scope="row">{name}</th>
+                      <td className="num">{value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
 
           <section className="panel" aria-labelledby="rule-explanations">
             <h2 id="rule-explanations">{t('indicators.rules')}</h2>
@@ -118,7 +121,7 @@ export function IndicatorsPage({ ctx }: { ctx: AppContext }) {
               </>
             ) : (
               <p className="notice warn" role="status">
-                {t('rule.reason.insufficient')}
+                {indicators ? t('rule.reason.insufficient') : t('dashboard.notEnoughBars', { min: MIN_BARS, count: analysis.bars.length })}
               </p>
             )}
             <DataStatus result={bars.result} error={bars.error} />

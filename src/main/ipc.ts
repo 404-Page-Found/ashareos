@@ -3,7 +3,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { readFile, stat } from 'node:fs/promises';
 import { parseCsvBars } from '../shared/csv';
 import { t } from '../shared/i18n';
-import { EXTERNAL_LINKS } from '../shared/ipc';
+import { EXTERNAL_LINKS, MAX_WATCHLIST, WATCHLIST_FULL_ERROR } from '../shared/ipc';
 import type { IpcChannel, IpcContract } from '../shared/ipc';
 import { sanitizeSettings } from '../shared/settings';
 import { isValidSymbol, kindOf } from '../shared/symbols';
@@ -13,7 +13,6 @@ import type { JsonStore } from './store';
 import type { Updater } from './updater';
 
 const MAX_CSV_BYTES = 10 * 1024 * 1024;
-const MAX_WATCHLIST = 200;
 
 export interface IpcDeps {
   store: JsonStore;
@@ -90,7 +89,7 @@ export function registerIpc(deps: IpcDeps): void {
     const name = typeof rawName === 'string' && rawName.trim() !== '' ? rawName.trim().slice(0, 40) : symbol;
     const list = store.loadWatchlist();
     if (!list.some((item) => item.symbol === symbol)) {
-      if (list.length >= MAX_WATCHLIST) throw new Error(`Watchlist is full (${MAX_WATCHLIST} symbols)`);
+      if (list.length >= MAX_WATCHLIST) throw new Error(WATCHLIST_FULL_ERROR);
       list.push({ symbol, name, kind: kindOf(symbol) });
       store.saveWatchlist(list);
     }

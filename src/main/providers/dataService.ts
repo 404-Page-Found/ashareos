@@ -132,12 +132,13 @@ export class DataService {
       }
     }
 
-    this.persistedQuotes ??= this.store.loadQuotes();
+    const persisted = this.readPersistedQuotes();
     const missing: string[] = [];
     for (const symbol of symbols) {
       if (found.has(symbol)) continue;
-      const persisted = this.persistedQuotes[symbol];
-      if (persisted) found.set(symbol, { ...persisted, stale: true });
+      const fallback = persisted?.[symbol];
+      // Imported CSV history is only served from its own store, never as a live-quote fallback.
+      if (fallback && fallback.source !== 'csv') found.set(symbol, { ...fallback, stale: true });
       else missing.push(symbol);
     }
 
@@ -178,18 +179,34 @@ export class DataService {
     return { quotes, errors };
   }
 
-  private persistQuotes(fresh: Quote[]): void {
-    try {
-      this.persistedQuotes ??= this.store.loadQuotes();
-      for (const quote of fresh) {
-        // Imported history must not replace a newer persisted quote.
-        const existing = this.persistedQuotes[quote.symbol];
-        if (existing && Date.parse(existing.time) > Date.parse(quote.time)) continue;
-        this.persistedQuotes[quote.symbol] = quote;
+  private readPersistedQuotes(): Record<string, Quote> | null {
+    if (this.persistedQuotes === null) {
+      try {
+        this.persistedQuotes = this.store.loadQuotes();
+      } catch (error) {
+        console.warn('Could not read the persisted quote cache:', error);
+        return null;
       }
-      this.store.saveQuotes(this.persistedQuotes);
-    } catch {
+    }
+    return this.persistedQuotes;
+  }
+
+  private persistQuotes(fresh: Quote[]): void {
+    // An unreadable cache is left untouched rather than overwritten with partial data.
+    const persisted = this.readPersistedQuotes();
+    if (!persisted) return;
+    for (const quote of fresh) {
+      if (quote.source === 'csv') continue;
+      // Imported history must not replace a newer persisted quote.
+      const existing = persisted[quote.symbol];
+      if (existing && Date.parse(existing.time) > Date.parse(quote.time)) continue;
+      persisted[quote.symbol] = quote;
+    }
+    try {
+      this.store.saveQuotes(persisted);
+    } catch (error) {
       // Best-effort: the live quotes are still returned when the cache file cannot be written.
+      console.warn('Could not write the persisted quote cache:', error);
     }
   }
 

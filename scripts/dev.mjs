@@ -43,6 +43,7 @@ function start() {
 }
 
 await watchNode(() => {
+  if (shuttingDown) return;
   if (!child) {
     start();
   } else {
