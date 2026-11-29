@@ -28,6 +28,10 @@ export interface BacktestReport {
   rangeCoverage: number | null;
   /** Compounded return of the signal over non-overlapping periods, in percent. */
   signalReturnPct: number;
+  /** Close of the first scored bar to close of the last scored future bar, in percent; null without samples. */
+  buyHoldReturnPct: number | null;
+  /** signalReturnPct − buyHoldReturnPct, in percentage points; null without samples. */
+  excessReturnPts: number | null;
   /** Largest peak-to-trough decline of the signal equity curve, in percent (>= 0). */
   maxDrawdownPct: number;
   equity: { date: string; value: number }[];
@@ -66,6 +70,8 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
   let covered = 0;
   let from: string | null = null;
   let to: string | null = null;
+  let firstClose = 0;
+  let lastClose = 0;
 
   const start = MIN_BARS - 1;
   const equity: { date: string; value: number }[] = [];
@@ -79,8 +85,12 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
     const actualReturn = future.close / base - 1;
 
     samples++;
-    from ??= bars[i]!.date;
+    if (from === null) {
+      from = bars[i]!.date;
+      firstClose = base;
+    }
     to = future.date;
+    lastClose = future.close;
     const bucket = byDirection[prediction.direction];
     bucket.count++;
     if (SIGN[prediction.direction] * actualReturn > 0) bucket.hits++;
@@ -96,6 +106,8 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
 
   const signals = byDirection.up.count + byDirection.down.count;
   const hits = byDirection.up.hits + byDirection.down.hits;
+  const signalReturnPct = (value - 1) * 100;
+  const buyHoldReturnPct = samples > 0 ? (lastClose / firstClose - 1) * 100 : null;
   return {
     horizon,
     from,
@@ -107,7 +119,9 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
     byDirection,
     avgErrorPct: samples > 0 ? (errorSum / samples) * 100 : null,
     rangeCoverage: samples > 0 ? covered / samples : null,
-    signalReturnPct: (value - 1) * 100,
+    signalReturnPct,
+    buyHoldReturnPct,
+    excessReturnPts: buyHoldReturnPct === null ? null : signalReturnPct - buyHoldReturnPct,
     maxDrawdownPct: maxDrawdown(equity.map((point) => point.value)) * 100,
     equity,
   };

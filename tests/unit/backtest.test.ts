@@ -17,7 +17,7 @@ describe('maxDrawdown', () => {
 describe('runBacktest', () => {
   it('reports no samples when history is too short', () => {
     const report = runBacktest(makeBars(MIN_BARS + 2), { horizon: 5 });
-    expect(report).toMatchObject({ samples: 0, signals: 0, hitRate: null, avgErrorPct: null, maxDrawdownPct: 0 });
+    expect(report).toMatchObject({ samples: 0, signals: 0, hitRate: null, avgErrorPct: null, maxDrawdownPct: 0, buyHoldReturnPct: null, excessReturnPts: null });
     expect(report.equity).toEqual([]);
   });
 
@@ -75,5 +75,15 @@ describe('runBacktest', () => {
     expect(report.equity[0]).toEqual({ date: bars[MIN_BARS - 1]!.date, value: 1 });
     expect(report.signalReturnPct).toBeCloseTo((report.equity.at(-1)!.value - 1) * 100, 10);
     expect(report.maxDrawdownPct).toBeCloseTo(maxDrawdown(report.equity.map((e) => e.value)) * 100, 10);
+  });
+
+  it('computes buy-and-hold from the first scored close to the last future close', () => {
+    const horizon = 5;
+    const bars = makeBars(200, { noise: 0.03, seed: 8 });
+    const report = runBacktest(bars, { horizon });
+    const first = bars.find((bar) => bar.date === report.from)!;
+    const last = bars.find((bar) => bar.date === report.to)!;
+    expect(report.buyHoldReturnPct).toBeCloseTo((last.close / first.close - 1) * 100, 10);
+    expect(report.excessReturnPts).toBeCloseTo(report.signalReturnPct - report.buyHoldReturnPct!, 10);
   });
 });
