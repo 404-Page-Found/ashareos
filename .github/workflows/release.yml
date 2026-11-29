@@ -1,17 +1,26 @@
 name: Release
 
 # Push a tag like v0.2.0 (stable) or v0.2.0-beta.1 (beta channel) whose version matches package.json.
+# Maintainers can also run this workflow manually (Actions > Release > Run workflow) and enter a tag.
+# If the tag does not exist, it is created (and pushed) at the commit of the selected branch once
+# validation passes. If it exists, its commit is released.
 # Installers and the electron-updater metadata (latest*.yml / beta*.yml) are uploaded to a draft
 # GitHub Release, which is published once every platform has finished.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to release, e.g. v0.2.0 (created at the selected branch if missing; must match package.json)'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -20,8 +29,26 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ inputs.tag || github.ref_name }}
+      sha: ${{ steps.commit.outputs.sha }}
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Resolve the commit to release
+        id: commit
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+            git checkout --quiet --detach "refs/tags/$TAG"
+            echo "Tag $TAG already exists; releasing its commit."
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tag $TAG does not exist; it will be created at $GITHUB_SHA."
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
@@ -29,25 +56,30 @@ jobs:
       - name: Tag must match package.json version
         run: |
           version="$(node -p "require('./package.json').version")"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match package.json version $version"
             exit 1
           fi
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Create the tag if it does not exist yet
+        if: steps.commit.outputs.created == 'true'
+        run: |
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists; reusing it."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; reusing it."
             exit 0
           fi
           flags="--draft --generate-notes --verify-tag"
-          case "$GITHUB_REF_NAME" in *-*) flags="$flags --prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" --title "AShareOS $GITHUB_REF_NAME" $flags
+          case "$TAG" in *-*) flags="$flags --prerelease" ;; esac
+          gh release create "$TAG" --title "AShareOS $TAG" $flags
 
   build:
     name: Build and upload (${{ matrix.os }})
@@ -61,6 +93,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
@@ -108,7 +142,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -117,4 +151,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release edit "$TAG" --draft=false
