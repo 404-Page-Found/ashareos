@@ -1,0 +1,123 @@
+export type SecurityKind = 'stock' | 'index';
+
+export interface Security {
+  /** Canonical symbol: market prefix + 6-digit code, e.g. SH600519, SZ399001. */
+  symbol: string;
+  name: string;
+  kind: SecurityKind;
+}
+
+/** One daily bar. `volume` is in lots (手) for network sources. */
+export interface Bar {
+  /** Trading date in China time, YYYY-MM-DD. */
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  amount?: number;
+}
+
+export type ProviderId = 'eastmoney' | 'tencent' | 'csv';
+
+export interface Quote {
+  symbol: string;
+  name: string;
+  price: number;
+  prevClose: number;
+  open: number;
+  high: number;
+  low: number;
+  volume: number;
+  amount: number;
+  change: number;
+  changePct: number;
+  /** ISO timestamp of the quote as reported by the source. */
+  time: string;
+  source: ProviderId;
+  /** True when served from the local cache because no source responded. */
+  stale: boolean;
+}
+
+export type ProviderErrorKind = 'offline' | 'timeout' | 'http' | 'parse' | 'empty' | 'unsupported';
+
+export interface ProviderFailure {
+  provider: ProviderId;
+  kind: ProviderErrorKind;
+  message: string;
+}
+
+export interface QuotesResult {
+  quotes: Quote[];
+  /** Symbols for which neither a live source nor the cache had data. */
+  missing: string[];
+  errors: ProviderFailure[];
+  fetchedAt: string;
+}
+
+export interface BarsResult {
+  symbol: string;
+  bars: Bar[];
+  source: ProviderId | null;
+  /** When the bars were originally fetched from the source. */
+  fetchedAt: string | null;
+  stale: boolean;
+  errors: ProviderFailure[];
+}
+
+export interface SearchResult {
+  items: Security[];
+  errors: ProviderFailure[];
+}
+
+export interface CsvImportResult {
+  status: 'imported' | 'cancelled' | 'failed';
+  symbol: string;
+  imported: number;
+  skipped: { line: number; reason: string }[];
+  message?: string;
+}
+
+export type ThemeSetting = 'system' | 'light' | 'dark';
+export type UpdateChannel = 'latest' | 'beta';
+/** What the pre-close prediction range describes for the next session. */
+export type PreCloseTarget = 'nextClose' | 'nextRange';
+
+export interface Settings {
+  providerPriority: ProviderId[];
+  /** Prediction horizon in trading days. */
+  horizon: number;
+  preClose: {
+    enabled: boolean;
+    /** Window start, HH:mm in China time. */
+    start: string;
+    /** Window end (cutoff), HH:mm in China time. */
+    end: string;
+    target: PreCloseTarget;
+  };
+  theme: ThemeSetting;
+  update: {
+    channel: UpdateChannel;
+    autoCheck: boolean;
+  };
+  /** Quote polling interval for the watchlist, in seconds. */
+  refreshSeconds: number;
+}
+
+export type UpdateStatus =
+  | { state: 'idle' }
+  | { state: 'disabled'; reason: 'dev' | 'offline' }
+  | { state: 'checking' }
+  | { state: 'available'; version: string; notes?: string }
+  | { state: 'not-available'; version: string }
+  | { state: 'downloading'; percent: number }
+  | { state: 'downloaded'; version: string }
+  | { state: 'error'; message: string };
+
+export interface AppInfo {
+  version: string;
+  platform: string;
+  packaged: boolean;
+  offlineMode: boolean;
+}
