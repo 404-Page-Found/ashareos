@@ -221,7 +221,7 @@ docs/          GitHub Pages 落地页
 
 - 应用通过 `electron-updater` 检查本仓库的 GitHub Releases。发现新版本时界面顶部会出现提示，**由你确认后才下载**，下载完成后再确认重启安装。
 - 更新通道在“设置 → 软件更新”中选择：**稳定版**只接收正式版本；**测试版**还会接收预发布版本（如 `0.2.0-beta.1`）。可以关闭启动时的自动检查。
-- 发布流程（`.github/workflows/release.yml`）：把 `package.json` 的版本号改好并推送同名标签（如 `v0.2.0`），CI 会在三个平台上构建，把安装包和 `latest.yml` / `latest-mac.yml` / `latest-linux.yml` 等更新元数据上传到草稿 Release，全部成功后自动发布。
+- 发布流程（`.github/workflows/release.yml`）：把 `package.json` 的版本号改好并推送同名标签（如 `v0.2.0`），CI 会在三个平台上构建，把安装包和 `latest.yml` / `latest-mac.yml` / `latest-linux.yml` 等更新元数据上传到草稿 Release，全部成功后自动发布。也可以在 Actions 页面手动运行 Release 工作流，输入标签（如 `v0.2.0`）。标签不存在时会在所选分支的最新提交上创建并推送；已存在则发布该标签指向的提交。
 - 代码签名与公证是可选的，通过仓库 Secrets 配置：`CSC_LINK`、`CSC_KEY_PASSWORD`（Windows / macOS 证书），`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`（macOS 公证）。未配置时构建未签名的安装包。
 - 落地页在 `docs/`，由 `.github/workflows/pages.yml` 发布，需要在仓库的 Settings → Pages 中把 Source 设为 “GitHub Actions”。
 
