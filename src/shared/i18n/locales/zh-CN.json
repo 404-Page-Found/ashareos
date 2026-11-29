@@ -46,7 +46,7 @@
     "source": "数据源：{name}",
     "updatedAt": "更新于 {time}",
     "stale": "缓存",
-    "staleNotice": "无法连接数据源，当前显示的是 {time} 获取的本地缓存数据。",
+    "staleNotice": "无法连接数据源，当前显示的是 {time} 获取的本地缓存数据，行情与预测可能已过时。",
     "noData": "暂无数据。请检查网络连接，或在“自选”页导入 CSV 历史数据。",
     "noSymbol": "自选列表为空，请先在“自选”页添加股票或指数。",
     "sourceErrors": "数据源异常：{details}",
@@ -112,8 +112,7 @@
     "provisional": "已使用最新价 {price}（{time}）作为当日临时收盘价；成交量按已交易时长折算为全天估计（×{scale}）。",
     "preCloseInWindow": "当前处于尾盘时段（{start}–{end}，北京时间）。",
     "preCloseOutOfWindow": "当前不在尾盘时段（{start}–{end}，北京时间），结果仅供参考：盘中数据不完整，休市后等同于按当日收盘价计算。",
-    "preCloseNoQuote": "未获取到当日最新价，本次按最近一个完整交易日的收盘数据计算。",
-    "staleInput": "当前使用的是本地缓存数据，预测可能已过时。"
+    "preCloseNoQuote": "当前没有可用的盘中最新价，本次按最近一个完整交易日（{date}）的收盘数据计算。"
   },
   "direction": {
     "up": "看涨",

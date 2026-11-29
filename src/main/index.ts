@@ -24,7 +24,7 @@ const UPDATE_CHECK_DELAY_MS = 10_000;
 if (process.env.ASHAREOS_USER_DATA) app.setPath('userData', process.env.ASHAREOS_USER_DATA);
 const offlineMode = process.env.ASHAREOS_OFFLINE === '1';
 
-const devServerUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
+const devServerUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL || undefined;
 const rendererFile = join(__dirname, '../renderer/index.html');
 const rendererUrl = devServerUrl ?? pathToFileURL(rendererFile).href;
 

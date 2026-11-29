@@ -1,0 +1,189 @@
+import { useEffect, useMemo, useState } from 'react';
+import { analyse } from '../shared/analysis';
+import type { Analysis } from '../shared/analysis';
+import { t } from '../shared/i18n';
+import type { MessageKey } from '../shared/i18n';
+import { sanitizeSettings } from '../shared/settings';
+import type { AppInfo, Quote, QuotesResult, Security, Settings } from '../shared/types';
+import { api } from './api';
+import { UpdateBanner } from './components/UpdateBanner';
+import { useBars, useNow, useQuotes, useUpdateStatus } from './hooks';
+import type { BarsState } from './hooks';
+import { BacktestPage } from './pages/Backtest';
+import { DashboardPage } from './pages/Dashboard';
+import { IndicatorsPage } from './pages/Indicators';
+import { SettingsPage } from './pages/Settings';
+import { WatchlistPage } from './pages/Watchlist';
+
+export type PageId = 'watchlist' | 'dashboard' | 'indicators' | 'backtest' | 'settings';
+
+const PAGES: { id: PageId; label: MessageKey }[] = [
+  { id: 'watchlist', label: 'nav.watchlist' },
+  { id: 'dashboard', label: 'nav.dashboard' },
+  { id: 'indicators', label: 'nav.indicators' },
+  { id: 'backtest', label: 'nav.backtest' },
+  { id: 'settings', label: 'nav.settings' },
+];
+
+/** Everything pages need; owned by App so all pages show the same security and data. */
+export interface AppContext {
+  appInfo: AppInfo;
+  settings: Settings;
+  updateSettings: (patch: DeepPartial<Settings>) => Promise<void>;
+  watchlist: Security[];
+  setWatchlist: (list: Security[]) => void;
+  selected: Security | null;
+  select: (symbol: string) => void;
+  quotes: QuotesResult | null;
+  quoteOf: (symbol: string) => Quote | undefined;
+  bars: BarsState;
+  reloadBars: () => void;
+  analysis: Analysis | null;
+  now: Date;
+  navigate: (page: PageId) => void;
+}
+
+type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : DeepPartial<T[K]>) : T[K] };
+
+interface Boot {
+  appInfo: AppInfo;
+  settings: Settings;
+  watchlist: Security[];
+}
+
+export function App() {
+  const [boot, setBoot] = useState<Boot | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.invoke('app:info'), api.invoke('settings:get'), api.invoke('watchlist:get')])
+      .then(([appInfo, settings, watchlist]) => {
+        if (!cancelled) setBoot({ appInfo, settings, watchlist });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setBootError(error instanceof Error ? error.message : String(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  if (!boot) {
+    return (
+      <main className="boot">
+        {bootError ? (
+          <>
+            <p className="notice error" role="alert">
+              {t('app.loadFailed', { message: bootError })}
+            </p>
+            <button
+              onClick={() => {
+                setBootError(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              {t('app.retry')}
+            </button>
+          </>
+        ) : (
+          <p>{t('app.loading')}</p>
+        )}
+      </main>
+    );
+  }
+  return <Shell boot={boot} />;
+}
+
+function Shell({ boot }: { boot: Boot }) {
+  const [page, setPage] = useState<PageId>('watchlist');
+  const [settings, setSettings] = useState(boot.settings);
+  const [watchlist, setWatchlist] = useState(boot.watchlist);
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(boot.watchlist[0]?.symbol ?? null);
+  const [barsVersion, setBarsVersion] = useState(0);
+  const now = useNow();
+  const updateStatus = useUpdateStatus();
+
+  const selected = watchlist.find((item) => item.symbol === selectedSymbol) ?? watchlist[0] ?? null;
+  const priorityKey = settings.providerPriority.join(',');
+  const symbols = useMemo(() => watchlist.map((item) => item.symbol), [watchlist]);
+  const quotes = useQuotes(symbols, settings.refreshSeconds, priorityKey);
+  const bars = useBars(selected?.symbol ?? null, `${priorityKey}:${barsVersion}`);
+
+  const quoteMap = useMemo(() => new Map((quotes?.quotes ?? []).map((quote) => [quote.symbol, quote])), [quotes]);
+  const selectedQuote = selected ? quoteMap.get(selected.symbol) : undefined;
+
+  const analysis = useMemo(() => {
+    if (!selected || !bars.result || bars.result.bars.length === 0) return null;
+    return analyse({
+      symbol: selected.symbol,
+      name: selected.name,
+      bars: bars.result.bars,
+      quote: selectedQuote,
+      settings,
+      now,
+    });
+  }, [selected, bars.result, selectedQuote, settings, now]);
+
+  const context: AppContext = {
+    appInfo: boot.appInfo,
+    settings,
+    // Apply locally first so controls respond immediately, then adopt what the main process saved.
+    updateSettings: async (patch) => {
+      setSettings((current) => sanitizeSettings(patch, current));
+      setSettings(await api.invoke('settings:update', patch));
+    },
+    watchlist,
+    setWatchlist,
+    selected,
+    select: setSelectedSymbol,
+    quotes,
+    quoteOf: (symbol) => quoteMap.get(symbol),
+    bars,
+    reloadBars: () => setBarsVersion((n) => n + 1),
+    analysis,
+    now,
+    navigate: setPage,
+  };
+
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label={t('nav.label')}>
+        <div className="brand">
+          <span className="brand-name">{t('app.name')}</span>
+          <span className="brand-tagline">{t('app.tagline')}</span>
+        </div>
+        <ul>
+          {PAGES.map(({ id, label }) => (
+            <li key={id}>
+              <button
+                className={page === id ? 'nav-item active' : 'nav-item'}
+                aria-current={page === id ? 'page' : undefined}
+                data-testid={`nav-${id}`}
+                onClick={() => setPage(id)}
+              >
+                {t(label)}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="sidebar-foot">
+          {boot.appInfo.offlineMode && <span className="badge warn">{t('app.offlineMode')}</span>}
+          <span>{t('app.disclaimerShort')}</span>
+          <span>v{boot.appInfo.version}</span>
+        </div>
+      </nav>
+      <div className="content">
+        <UpdateBanner status={updateStatus} />
+        <main>
+          {page === 'watchlist' && <WatchlistPage ctx={context} />}
+          {page === 'dashboard' && <DashboardPage ctx={context} />}
+          {page === 'indicators' && <IndicatorsPage ctx={context} />}
+          {page === 'backtest' && <BacktestPage ctx={context} />}
+          {page === 'settings' && <SettingsPage ctx={context} updateStatus={updateStatus} />}
+        </main>
+      </div>
+    </div>
+  );
+}
