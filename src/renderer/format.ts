@@ -15,7 +15,8 @@ export function fmtSigned(value: number | undefined | null, digits = 2): string 
   if (typeof value !== 'number' || !Number.isFinite(value)) return PLACEHOLDER;
   const text = Math.abs(value).toFixed(digits);
   // U+2212 minus so negative numbers line up with "+" in tabular figures.
-  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text;
+  if (Number(text) === 0) return text;
+  return value > 0 ? `+${text}` : `−${text}`;
 }
 
 export function fmtPct(value: number | undefined | null, digits = 2): string {
