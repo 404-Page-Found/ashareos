@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag to release, e.g. v0.2.0 (created at the selected branch if missing; must match package.json)'
+        description: 'Version tag to release'
         required: true
         type: string
 
