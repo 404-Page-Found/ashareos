@@ -5,7 +5,8 @@ name: Release
 # If the tag does not exist, it is created (and pushed) at the commit of the selected branch once
 # validation passes. If it exists, its commit is released.
 # Installers and the electron-updater metadata (latest*.yml / beta*.yml) are uploaded to a draft
-# GitHub Release, which is published once every platform has finished.
+# GitHub Release. It STAYS a draft: reviewing the generated notes and publishing are manual.
+# Auto-update only sees the new version once the release is published.
 on:
   push:
     tags: ['v*']
@@ -139,17 +140,3 @@ jobs:
         run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ github.token }}
-
-  publish:
-    name: Publish release
-    needs: [prepare, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Publish the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        run: gh release edit "$TAG" --draft=false
