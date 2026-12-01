@@ -38,7 +38,7 @@
 | macOS | `.dmg` 或 `.zip`（x64 / arm64） |
 | Linux | `.AppImage` 或 `.deb`（x64） |
 
-> 目前还没有发布任何版本，也没有配置代码签名证书。未签名的安装包在 Windows 上会触发 SmartScreen 提示，在 macOS 上需要在“系统设置 → 隐私与安全性”中手动允许；**macOS 的自动更新要求应用已签名**，未签名时请手动下载新版本。Windows 便携版不支持应用内自动更新。
+> 目前还没有配置代码签名证书。未签名的安装包在 Windows 上会触发 SmartScreen 提示，在 macOS 上需要在“系统设置 → 隐私与安全性”中手动允许；**macOS 的自动更新要求应用已签名**，未签名时请手动下载新版本。Windows 便携版不支持应用内自动更新。
 
 ## 开发
 
@@ -217,13 +217,12 @@ docs/          GitHub Pages 落地页
 - 历史长度限于最近约 500 个交易日（或你导入的 CSV）。
 - 没有节假日日历；新股上市初期无涨跌幅限制等特殊交易规则没有建模。
 - 沪深京以外的标的：没有尾盘模式；港股、美股的提前收市日和其他品种的夜盘没有建模；美股指数、部分港股指数在两个数据源中代码不同，只能从腾讯证券获取；不同市场的成交量单位不同（手 / 股），只影响显示。
-- 应用图标是程序生成的占位图标。
 
 ## 自动更新与发布
 
 - 应用通过 `electron-updater` 检查本仓库的 GitHub Releases。发现新版本时界面顶部会出现提示，**由你确认后才下载**，下载完成后再确认重启安装。
 - 更新通道在“设置 → 软件更新”中选择：**稳定版**只接收正式版本；**测试版**还会接收预发布版本（如 `0.2.0-beta.1`）。可以关闭启动时的自动检查。
-- 发布流程（`.github/workflows/release.yml`）：把 `package.json` 的版本号改好并推送同名标签（如 `v0.2.0`），CI 会在三个平台上构建，把安装包和 `latest.yml` / `latest-mac.yml` / `latest-linux.yml` 等更新元数据上传到草稿 Release，全部成功后自动发布。也可以在 Actions 页面手动运行 Release 工作流，输入标签（如 `v0.2.0`）；标签必须与 `package.json` 的版本号一致（标签不存在时检查所选分支的最新提交，已存在时检查该标签指向的提交）。标签不存在时会在所选分支的最新提交上创建并推送；已存在则发布该标签指向的提交。
+- 发布流程（`.github/workflows/release.yml`）：把 `package.json` 的版本号改好并推送同名标签（如 `v0.2.0`；带预发布后缀如 `v0.2.0-beta.1` 的会标记为预发布），CI 会先运行代码检查和单元测试，再在三个平台上构建，把安装包和 `latest.yml` / `latest-mac.yml` / `latest-linux.yml` 等更新元数据上传到草稿 Release。草稿**不会自动发布**：维护者审阅生成的发布说明后手动发布，发布之后应用内的自动更新才能检测到新版本。也可以在 Actions 页面手动运行 Release 工作流，输入标签（如 `v0.2.0`）；标签必须与 `package.json` 的版本号一致。标签不存在时，会在所选分支的最新提交上创建并推送；已存在则发布该标签指向的提交。
 - 代码签名与公证是可选的，通过仓库 Secrets 配置：`CSC_LINK`、`CSC_KEY_PASSWORD`（Windows / macOS 证书），`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`（macOS 公证）。未配置时构建未签名的安装包。
 - 落地页在 `docs/`，由 GitHub Pages 从 `main` 分支的 `/docs` 目录直接发布（Settings → Pages → Source 选择 “Deploy from a branch”），无需额外工作流。
 
