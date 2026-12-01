@@ -11,6 +11,7 @@
 ### 变更
 
 - 发布的 GitHub Release 标题由 `AShareOS vX.Y.Z` 改为 `vX.Y.Z`。
+- 应用图标替换为新设计的 AShareOS 图标（`build/icon.png`）。
 
 ## [2026.11.29] - 2026-11-29
 
