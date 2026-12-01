@@ -113,9 +113,9 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
               <span className="card-hint">{t('backtest.coverageHint')}</span>
             </div>
             <div className="card">
-              <span className="card-label">{t('backtest.signalReturn')}</span>
-              <span className="card-value">{fmtPct(report.signalReturnPct)}</span>
-              <span className="card-hint">{t('backtest.signalReturnHint')}</span>
+              <span className="card-label">{t('backtest.strategyReturn')}</span>
+              <span className="card-value">{fmtPct(report.strategyReturnPct)}</span>
+              <span className="card-hint">{t('backtest.strategyReturnHint', { n: report.horizon })}</span>
             </div>
             <div className="card">
               <span className="card-label">{t('backtest.buyHold')}</span>

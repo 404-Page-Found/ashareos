@@ -26,16 +26,22 @@ export interface BacktestReport {
   avgErrorPct: number | null;
   /** Share of samples whose actual close fell inside the predicted range. */
   rangeCoverage: number | null;
-  /** Compounded return of the signal over non-overlapping periods, in percent. */
-  signalReturnPct: number;
-  /** Close of the first scored bar to close of the last scored future bar, in percent; null without samples. */
+  /** Net return of the long-only strategy after costs, in percent. */
+  strategyReturnPct: number;
+  /** Buy at the first scored close and sell at the last future close, after the same costs, in percent; null without samples. */
   buyHoldReturnPct: number | null;
-  /** signalReturnPct − buyHoldReturnPct, in percentage points; null without samples. */
+  /** strategyReturnPct − buyHoldReturnPct, in percentage points; null without samples. */
   excessReturnPts: number | null;
-  /** Largest peak-to-trough decline of the signal equity curve, in percent (>= 0). */
+  /** Largest peak-to-trough decline of the strategy equity curve, in percent (>= 0). */
   maxDrawdownPct: number;
+  /** Mark-to-market equity, one point per bar from the first scored bar, starting at 1. */
   equity: { date: string; value: number }[];
 }
+
+/** Commission 0.03% and slippage 0.1% on buys. */
+const BUY_COST_RATE = 0.0013;
+/** Commission 0.03%, stamp duty 0.05% and slippage 0.1% on sells. */
+const SELL_COST_RATE = 0.0018;
 
 const SIGN: Record<Direction, number> = { up: 1, down: -1, neutral: 0 };
 
@@ -51,11 +57,11 @@ export function maxDrawdown(values: readonly number[]): number {
 }
 
 /**
- * The signal equity curve follows the call direction over consecutive,
- * non-overlapping `horizon`-bar periods: +return for up, −return for down,
- * flat for neutral. It measures signal quality only: no costs, slippage,
- * price limits or shorting constraints are modelled, so it is not a tradable
- * strategy result.
+ * Long-only strategy: buy at the close of a bar predicted "up", sell at the
+ * close `horizon` bars later, all-in, then re-evaluate. Down and neutral calls
+ * keep the strategy flat, as A-shares cannot be shorted by most accounts.
+ * Costs are charged on entry and exit. Limit-up/limit-down fills and overnight
+ * execution are not modelled, so this approximates a tradable result.
  */
 export function runBacktest(bars: readonly Bar[], options: PredictOptions): BacktestReport {
   const { horizon } = options;
@@ -74,8 +80,6 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
   let lastClose = 0;
 
   const start = MIN_BARS - 1;
-  const equity: { date: string; value: number }[] = [];
-  let value = 1;
 
   for (let i = start; i + horizon < bars.length; i++) {
     const prediction = evaluateAt(bars, ind, i, options);
@@ -96,18 +100,34 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
     if (SIGN[prediction.direction] * actualReturn > 0) bucket.hits++;
     errorSum += Math.abs(prediction.target.mid - future.close) / future.close;
     if (future.close >= prediction.target.low && future.close <= prediction.target.high) covered++;
+  }
 
-    if ((i - start) % horizon === 0) {
-      if (equity.length === 0) equity.push({ date: bars[i]!.date, value: 1 });
-      value *= Math.max(0, 1 + SIGN[prediction.direction] * actualReturn);
-      equity.push({ date: future.date, value });
+  const equity: { date: string; value: number }[] = [];
+  let value = 1;
+  if (samples > 0) equity.push({ date: bars[start]!.date, value });
+  let i = start;
+  while (i + horizon < bars.length) {
+    const prediction = evaluateAt(bars, ind, i, options);
+    if (prediction?.direction !== 'up') {
+      i++;
+      equity.push({ date: bars[i]!.date, value });
+      continue;
     }
+    const shares = value / (bars[i]!.close * (1 + BUY_COST_RATE));
+    for (let k = i + 1; k <= i + horizon; k++) {
+      const bar = bars[k]!;
+      const exitFactor = k === i + horizon ? 1 - SELL_COST_RATE : 1;
+      equity.push({ date: bar.date, value: shares * bar.close * exitFactor });
+    }
+    i += horizon;
+    value = equity.at(-1)!.value;
   }
 
   const signals = byDirection.up.count + byDirection.down.count;
   const hits = byDirection.up.hits + byDirection.down.hits;
-  const signalReturnPct = (value - 1) * 100;
-  const buyHoldReturnPct = samples > 0 ? (lastClose / firstClose - 1) * 100 : null;
+  const strategyReturnPct = (value - 1) * 100;
+  const buyHoldReturnPct =
+    samples > 0 ? ((lastClose * (1 - SELL_COST_RATE)) / (firstClose * (1 + BUY_COST_RATE)) - 1) * 100 : null;
   return {
     horizon,
     from,
@@ -119,9 +139,9 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
     byDirection,
     avgErrorPct: samples > 0 ? (errorSum / samples) * 100 : null,
     rangeCoverage: samples > 0 ? covered / samples : null,
-    signalReturnPct,
+    strategyReturnPct,
     buyHoldReturnPct,
-    excessReturnPts: buyHoldReturnPct === null ? null : signalReturnPct - buyHoldReturnPct,
+    excessReturnPts: buyHoldReturnPct === null ? null : strategyReturnPct - buyHoldReturnPct,
     maxDrawdownPct: maxDrawdown(equity.map((point) => point.value)) * 100,
     equity,
   };
