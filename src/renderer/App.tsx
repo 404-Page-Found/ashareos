@@ -6,9 +6,11 @@ import type { MessageKey } from '../shared/i18n';
 import { sanitizeSettings } from '../shared/settings';
 import type { AppInfo, DeepPartial, Quote, QuotesResult, Security, Settings } from '../shared/types';
 import { api } from './api';
+import { priceDigits } from '../shared/symbols';
+import { changeClass, fmtPct, fmtPrice } from './format';
 import { UpdateBanner } from './components/UpdateBanner';
-import { errorMessage } from './components/common';
-import { useBars, useNow, useQuotes, useUpdateStatus } from './hooks';
+import { Sparkline, errorMessage } from './components/common';
+import { useBars, useNow, useQuotes, useSparklines, useUpdateStatus } from './hooks';
 import type { BarsState } from './hooks';
 import { BacktestPage } from './pages/Backtest';
 import { DashboardPage } from './pages/Dashboard';
@@ -109,6 +111,7 @@ function Shell({ boot }: { boot: Boot }) {
   const priorityKey = `${settings.providerPriority.join(',')}|${settings.disabledProviders.join(',')}`;
   const symbols = useMemo(() => watchlist.map((item) => item.symbol), [watchlist]);
   const quotes = useQuotes(symbols, settings.refreshSeconds, priorityKey);
+  const sparks = useSparklines(symbols, priorityKey);
   const bars = useBars(selected?.symbol ?? null, `${priorityKey}:${barsVersion}`);
 
   const quoteMap = useMemo(() => new Map((quotes?.quotes ?? []).map((quote) => [quote.symbol, quote])), [quotes]);
@@ -154,48 +157,80 @@ function Shell({ boot }: { boot: Boot }) {
     navigate: setPage,
   };
 
+  const showRail = page === 'dashboard' || page === 'indicators' || page === 'backtest';
+  const digitsOf = (symbol: string) => priceDigits(symbol);
+
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label={t('nav.label')}>
-        <div className="brand">
-          <span className="brand-name">{t('app.name')}</span>
-          <span className="brand-tagline">{t('app.tagline')}</span>
-        </div>
-        <ul>
+      <header className="topbar">
+        <span className="brand-name">{t('app.name')}</span>
+        <nav className="topnav" aria-label={t('nav.label')}>
           {PAGES.map(({ id, label }) => (
-            <li key={id}>
-              <button
-                className={page === id ? 'nav-item active' : 'nav-item'}
-                aria-current={page === id ? 'page' : undefined}
-                data-testid={`nav-${id}`}
-                onClick={() => setPage(id)}
-              >
-                {t(label)}
-              </button>
-            </li>
+            <button
+              key={id}
+              className={page === id ? 'nav-item active' : 'nav-item'}
+              aria-current={page === id ? 'page' : undefined}
+              data-testid={`nav-${id}`}
+              onClick={() => setPage(id)}
+            >
+              {t(label)}
+            </button>
           ))}
-        </ul>
-        <div className="sidebar-foot">
-          {boot.appInfo.offlineMode && <span className="badge warn">{t('app.offlineMode')}</span>}
-          <span>{t('app.disclaimerShort')}</span>
-          <span>v{boot.appInfo.version}</span>
-        </div>
-      </nav>
-      <div className="content">
-        <UpdateBanner status={updateStatus} />
-        {saveError && (
-          <p className="notice error" role="alert">
-            {t('app.saveFailed', { message: saveError })}
-          </p>
+        </nav>
+        <span className="brand-tagline">{t('app.tagline')}</span>
+      </header>
+      <div className={showRail ? 'workspace with-rail' : 'workspace'}>
+        {showRail && (
+          <aside className="rail" aria-label={t('nav.watchlist')} data-testid="watch-rail">
+            <h2 className="rail-title">{t('nav.watchlist')}</h2>
+            <ul>
+              {watchlist.map((item) => {
+                const quote = quoteMap.get(item.symbol);
+                const tone = changeClass(quote?.changePct);
+                return (
+                  <li key={item.symbol}>
+                    <button
+                      className={selected?.symbol === item.symbol ? 'rail-item active' : 'rail-item'}
+                      aria-pressed={selected?.symbol === item.symbol}
+                      onClick={() => setSelectedSymbol(item.symbol)}
+                    >
+                      <span className="rail-name">{item.name}</span>
+                      <Sparkline values={sparks.get(item.symbol)} tone={tone} />
+                      <span className={`num ${tone}`}>{quote && quote.price > 0 ? fmtPct(quote.changePct) : '--'}</span>
+                      <span className="muted small num rail-price">{fmtPrice(quote?.price, digitsOf(item.symbol))}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
         )}
-        <main>
-          {page === 'watchlist' && <WatchlistPage ctx={context} />}
-          {page === 'dashboard' && <DashboardPage ctx={context} />}
-          {page === 'indicators' && <IndicatorsPage ctx={context} />}
-          {page === 'backtest' && <BacktestPage ctx={context} />}
-          {page === 'settings' && <SettingsPage ctx={context} updateStatus={updateStatus} />}
-        </main>
+        <div className="content">
+          <UpdateBanner status={updateStatus} />
+          {saveError && (
+            <p className="notice error" role="alert">
+              {t('app.saveFailed', { message: saveError })}
+            </p>
+          )}
+          <main>
+            {page === 'watchlist' && <WatchlistPage ctx={context} />}
+            {page === 'dashboard' && <DashboardPage ctx={context} />}
+            {page === 'indicators' && <IndicatorsPage ctx={context} />}
+            {page === 'backtest' && <BacktestPage ctx={context} />}
+            {page === 'settings' && <SettingsPage ctx={context} updateStatus={updateStatus} />}
+          </main>
+        </div>
       </div>
+      <footer className="statusbar">
+        {boot.appInfo.offlineMode && <span className="badge warn">{t('app.offlineMode')}</span>}
+        <span>{t('app.disclaimerShort')}</span>
+        {page !== 'dashboard' && (
+          <button className="link" onClick={() => setPage('dashboard')}>
+            {t('disclaimer.title')}
+          </button>
+        )}
+        <span className="statusbar-end">v{boot.appInfo.version}</span>
+      </footer>
     </div>
   );
 }

@@ -110,3 +110,35 @@ export function useUpdateStatus(): UpdateStatus {
   }, []);
   return status;
 }
+
+const SPARK_POINTS = 30;
+
+/** Recent closes per symbol for the watchlist sparklines; loads quietly and skips failures. */
+export function useSparklines(symbols: string[], refreshKey: string): Map<string, number[]> {
+  const [sparks, setSparks] = useState<Map<string, number[]>>(new Map());
+  const listKey = symbols.join(',');
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      for (const symbol of listKey === '' ? [] : listKey.split(',')) {
+        try {
+          const result = await api.invoke('data:bars', symbol);
+          if (cancelled) return;
+          const closes = result.bars.slice(-SPARK_POINTS).map((b) => b.close);
+          setSparks((previous) => new Map(previous).set(symbol, closes));
+        } catch {
+          // A missing sparkline is fine; the quote still shows.
+        }
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), BARS_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [listKey, refreshKey]);
+
+  return sparks;
+}

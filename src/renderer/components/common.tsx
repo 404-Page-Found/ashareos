@@ -109,3 +109,17 @@ export function SecurityPicker({ watchlist, selected, onSelect }: PickerProps) {
     </label>
   );
 }
+
+/** Tiny close-price line. The tone comes from the day's change so it always agrees with the % shown beside it. */
+export function Sparkline({ values, tone }: { values: readonly number[] | undefined; tone: string }) {
+  if (!values || values.length < 2) return <span className="spark" aria-hidden="true" />;
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  const points = values.map((v, i) => `${((i / (values.length - 1)) * 70).toFixed(1)},${(22 - ((v - lo) / span) * 20).toFixed(1)}`).join(' ');
+  return (
+    <svg className={`spark ${tone}`} viewBox="0 0 70 24" aria-hidden="true">
+      <polyline points={points} />
+    </svg>
+  );
+}

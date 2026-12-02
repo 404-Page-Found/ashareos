@@ -89,6 +89,8 @@ test('dashboard shows the disclaimer, a prediction, and the pre-close toggle', a
   await page.getByTestId('nav-dashboard').click();
   await expect(page.getByTestId('disclaimer')).toContainText('不构成任何投资建议');
   await expect(page.getByTestId('direction')).toHaveText(/看涨|看跌|中性/);
+  await expect(page.getByTestId('target-range')).toBeAttached();
+  await expect(page.getByTestId('watch-rail')).toBeVisible();
 
   const horizon = page.getByTestId('horizon-selector');
   await horizon.getByRole('button', { name: '10 日' }).click();

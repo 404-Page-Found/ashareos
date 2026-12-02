@@ -5,6 +5,7 @@ import { HORIZON_OPTIONS } from '../../shared/settings';
 import { isAShare, priceDigits } from '../../shared/symbols';
 import type { AppContext } from '../App';
 import { BarsGate, DataStatus, Disclaimer, SecurityPicker, hasBars } from '../components/common';
+import { KlineChart } from '../components/KlineChart';
 import { fmtFixed, fmtParams, fmtPct, fmtPrice, fmtSigned, fmtTime } from '../format';
 
 const TONE: Record<Direction, string> = { up: 'up', down: 'down', neutral: 'flat' };
@@ -90,8 +91,12 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
           <DataStatus result={bars.result} error={bars.error} />
         </section>
       ) : (
-        <>
-          <section className="cards" aria-label={t('dashboard.direction')} data-testid="prediction">
+        <div className="dash-grid">
+          <section className="panel dash-chart" aria-label={t('chart.title', { name: selected?.name ?? '' })}>
+            <h2>{selected ? t('chart.title', { name: selected.name }) : t('chart.empty')}</h2>
+            {selected && <KlineChart name={selected.name} bars={bars.result.bars} digits={digits} target={prediction.target} />}
+          </section>
+          <section className="cards dash-cards" aria-label={t('dashboard.direction')} data-testid="prediction">
             <div className="card">
               <span className="card-label">{t('dashboard.direction')}</span>
               <span className={`card-value ${TONE[prediction.direction]}`} data-testid="direction">
@@ -128,7 +133,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
             </div>
           </section>
 
-          <section className="panel" aria-labelledby="rules-fired">
+          <section className="panel dash-rules" aria-labelledby="rules-fired">
             <div className="panel-head">
               <h2 id="rules-fired">{t('dashboard.rulesFired')}</h2>
               <button onClick={() => ctx.navigate('indicators')}>{t('dashboard.viewDetails')}</button>
@@ -147,7 +152,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
             </ul>
             <DataStatus result={bars.result} error={bars.error} />
           </section>
-        </>
+        </div>
       )}
     </div>
   );

@@ -28,9 +28,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14171c;
-    --panel: #1d2128;
-    --border: #2f3640;
+    --bg: #0e1116;
+    --panel: #151a21;
+    --border: #263040;
     --text: #e6e9ee;
     --muted: #9aa5b4;
     --accent: #6ea0ff;
@@ -712,4 +712,216 @@ svg.equity {
   .page.two-column {
     grid-template-columns: 1fr;
   }
+}
+
+/* Terminal layout: top bar, optional watchlist rail, status bar. */
+.shell {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr auto;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 0 16px;
+  min-height: 44px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar .brand-name {
+  font-size: 1.1rem;
+  color: var(--accent);
+}
+
+.topbar .brand-tagline {
+  margin-left: auto;
+}
+
+.topnav {
+  display: flex;
+  align-self: stretch;
+  gap: 18px;
+}
+
+.topnav .nav-item {
+  width: auto;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0 2px;
+  color: var(--muted);
+}
+
+.topnav .nav-item:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+.topnav .nav-item.active {
+  background: none;
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 0;
+}
+
+.workspace.with-rail {
+  grid-template-columns: 220px 1fr;
+}
+
+.rail {
+  border-right: 1px solid var(--border);
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.rail-title {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+.rail ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rail-item {
+  display: grid;
+  grid-template-columns: 1fr 70px auto;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  text-align: left;
+  border-color: transparent;
+  background: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 8px 6px;
+}
+
+.rail-item.active {
+  background: var(--hover);
+  border-left: 2px solid var(--accent);
+}
+
+.rail-name {
+  font-weight: 600;
+}
+
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.statusbar-end {
+  margin-left: auto;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-areas:
+    'chart cards'
+    'rules cards';
+  gap: 12px;
+  align-items: start;
+}
+
+.dash-chart {
+  grid-area: chart;
+}
+
+.dash-rules {
+  grid-area: rules;
+}
+
+.dash-cards {
+  grid-area: cards;
+  grid-template-columns: 1fr;
+}
+
+.dash-cards .card.wide {
+  grid-column: auto;
+}
+
+.page {
+  max-width: none;
+}
+
+.page.narrow {
+  max-width: 760px;
+}
+
+@media (max-width: 1100px) {
+  .dash-grid {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'cards' 'chart' 'rules';
+  }
+  .dash-cards {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  }
+}
+
+.disclaimer {
+  font-size: 0.85rem;
+  padding: 6px 12px;
+}
+
+.page > h1 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.rail-price {
+  grid-column: 1 / -1;
+}
+
+.spark {
+  width: 70px;
+  height: 24px;
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.spark.up {
+  stroke: var(--up);
+}
+
+.spark.down {
+  stroke: var(--down);
+}
+
+.chart .target-range polygon {
+  fill: var(--accent);
+  opacity: 0.22;
+}
+
+.chart .target-range line {
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+}
+
+.workspace.with-rail {
+  grid-template-columns: 250px 1fr;
+}
+
+.spark.flat {
+  stroke: var(--muted);
 }
