@@ -29,7 +29,7 @@ export interface BacktestReport {
   rangeCoverage: number | null;
   /** Net return of the long-only strategy after costs, in percent. */
   strategyReturnPct: number;
-  /** Buy at the first scored close and sell at the last future close, after the same costs, in percent; null without samples. */
+  /** Buy at the open after the first scored bar and sell at the last close, after the same costs, in percent; null without samples, 0 when no later session exists to sell. */
   buyHoldReturnPct: number | null;
   /** strategyReturnPct − buyHoldReturnPct, in percentage points; null without samples. */
   excessReturnPts: number | null;
@@ -68,12 +68,36 @@ export function maxDrawdown(values: readonly number[]): number {
   return worst;
 }
 
+/** Exchange daily limit prices for bar `k`, from the previous close; null when the instrument has no limit. */
+function limitBounds(bars: readonly Bar[], k: number, priceLimit: number | null | undefined): { up: number; down: number } | null {
+  if (!priceLimit) return null;
+  const prev = bars[k - 1]!.close;
+  return { up: Math.round(prev * (1 + priceLimit) * 100) / 100, down: Math.round(prev * (1 - priceLimit) * 100) / 100 };
+}
+
+/** A suspended bar (no volume) cannot fill, and neither can a buy whose open is at the upper limit. */
+function canBuyAtOpen(bars: readonly Bar[], k: number, priceLimit: number | null | undefined): boolean {
+  if (bars[k]!.volume <= 0) return false;
+  const bounds = limitBounds(bars, k, priceLimit);
+  return !bounds || bars[k]!.open < bounds.up;
+}
+
+/** As canBuyAtOpen, but a sell is blocked when the open is at the lower limit. */
+function canSellAtOpen(bars: readonly Bar[], k: number, priceLimit: number | null | undefined): boolean {
+  if (bars[k]!.volume <= 0) return false;
+  const bounds = limitBounds(bars, k, priceLimit);
+  return !bounds || bars[k]!.open > bounds.down;
+}
+
 /**
- * Long-only strategy: buy at the close of a bar predicted "up", sell at the
- * close `horizon` bars later, all-in, then re-evaluate. Down and neutral calls
- * keep the strategy flat, as A-shares cannot be shorted by most accounts.
- * Costs are charged on entry and exit. Limit-up/limit-down fills and overnight
- * execution are not modelled, so this approximates a tradable result.
+ * Long-only strategy: a bar predicted "up" is read at its close, the position
+ * is bought at the next bar's open and sold at the open `horizon` bars later,
+ * all-in, then re-evaluated. Because the exit is always a later session than
+ * the entry, T+1 holds for every horizon. Gaps between sessions are captured by
+ * open-to-open returns. Buys are skipped when the open is at the upper limit;
+ * sells wait for the next open that is not at the lower limit. Suspended bars
+ * (zero volume) cannot fill. Down and neutral calls keep the strategy flat, as
+ * A-shares cannot be shorted by most accounts. Costs are charged on entry and exit.
  */
 export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs: TradingCosts = A_SHARE_COSTS): BacktestReport {
   const { horizon } = options;
@@ -88,9 +112,6 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
   let covered = 0;
   let from: string | null = null;
   let to: string | null = null;
-  let firstClose = 0;
-  let lastClose = 0;
-
   const start = MIN_BARS - 1;
 
   for (let i = start; i + horizon < bars.length; i++) {
@@ -101,12 +122,8 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
     const actualReturn = future.close / base - 1;
 
     samples++;
-    if (from === null) {
-      from = bars[i]!.date;
-      firstClose = base;
-    }
+    if (from === null) from = bars[i]!.date;
     to = future.date;
-    lastClose = future.close;
     const bucket = byDirection[prediction.direction];
     bucket.count++;
     if (SIGN[prediction.direction] * actualReturn > 0) bucket.hits++;
@@ -122,37 +139,47 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
     marks.push(markValue);
   };
   let value = 1;
-  let i = start;
   if (samples > 0) {
     mark(bars[start]!.date, value);
-    while (i + horizon < bars.length) {
+    let i = start;
+    while (i + 1 < bars.length) {
+      const entry = i + 1;
       const prediction = evaluateAt(bars, ind, i, options);
-      if (prediction?.direction !== 'up') {
-        i++;
-        mark(bars[i]!.date, value);
+      if (
+        prediction?.direction !== 'up' ||
+        entry + horizon >= bars.length ||
+        !canBuyAtOpen(bars, entry, options.priceLimit)
+      ) {
+        i = entry;
+        mark(bars[entry]!.date, value);
         continue;
       }
-      // Bar i already holds its pre-entry mark; restate it after the entry fee.
-      const entryValue = value / (1 + costs.buy);
-      equity.at(-1)!.value = entryValue;
-      marks.push(entryValue);
-      const shares = entryValue / bars[i]!.close;
-      for (let k = i + 1; k <= i + horizon; k++) {
-        const bar = bars[k]!;
-        const exitFactor = k === i + horizon ? 1 - costs.sell : 1;
-        mark(bar.date, shares * bar.close * exitFactor);
+      const shares = value / (1 + costs.buy) / bars[entry]!.open;
+      let exit = entry + horizon;
+      for (let k = entry; k < exit; k++) mark(bars[k]!.date, shares * bars[k]!.close);
+      while (exit < bars.length - 1 && !canSellAtOpen(bars, exit, options.priceLimit)) {
+        mark(bars[exit]!.date, shares * bars[exit]!.close);
+        exit++;
       }
-      i += horizon;
-      value = equity.at(-1)!.value;
+      // At the end of the data a sale that still cannot fill is closed at the last close.
+      const exitPrice = canSellAtOpen(bars, exit, options.priceLimit) ? bars[exit]!.open : bars[exit]!.close;
+      value = shares * exitPrice * (1 - costs.sell);
+      mark(bars[exit]!.date, value);
+      i = exit;
     }
-    for (let k = i + 1; k < bars.length; k++) mark(bars[k]!.date, value);
   }
 
   const signals = byDirection.up.count + byDirection.down.count;
   const hits = byDirection.up.hits + byDirection.down.hits;
   const strategyReturnPct = (value - 1) * 100;
-  const buyHoldReturnPct =
-    samples > 0 ? ((lastClose * (1 - costs.sell)) / (firstClose * (1 + costs.buy)) - 1) * 100 : null;
+  let buyHoldReturnPct: number | null = null;
+  if (samples > 0) {
+    const buyHoldEntry = start + 1;
+    buyHoldReturnPct =
+      buyHoldEntry < bars.length - 1
+        ? ((bars.at(-1)!.close * (1 - costs.sell)) / (bars[buyHoldEntry]!.open * (1 + costs.buy)) - 1) * 100
+        : 0;
+  }
   return {
     horizon,
     from,
