@@ -32,6 +32,15 @@ function withOpens(bars: readonly Bar[], open: (k: number) => number): Bar[] {
   return bars.map((bar, k) => ({ ...bar, open: k === 0 ? bar.open : open(k) }));
 }
 
+/** Copy of `bars` with the given bars marked suspended (zero volume). */
+function withSuspended(bars: readonly Bar[], days: number[]): Bar[] {
+  return bars.map((bar, k) => (days.includes(k) ? { ...bar, volume: 0 } : bar));
+}
+
+/** Index of the first bar whose prediction is "up", counting from the first scorable bar. */
+const firstUp = (bars: readonly Bar[], horizon: number) =>
+  bars.findIndex((_, k) => k >= MIN_BARS - 1 && predict(bars.slice(0, k + 1), { horizon })?.direction === 'up');
+
 /** Exchange limit price: previous close × (1 ± limit), rounded to the cent. */
 const limitPrice = (bars: readonly Bar[], k: number, limit: number) => Math.round(bars[k - 1]!.close * (1 + limit) * 100) / 100;
 
@@ -172,6 +181,52 @@ describe('runBacktest', () => {
     const report = runBacktest(bars, { horizon, priceLimit: 0.1 });
     const held = (1 / (1 + A_SHARE_COSTS.buy) / bars[entry + 1]!.open) * bars.at(-1)!.close * (1 - A_SHARE_COSTS.sell);
     expect(report.equity.at(-1)!.value).toBeCloseTo(held, 10);
+  });
+
+  it('does not fill a buy on a suspended bar', () => {
+    const horizon = 5;
+    const base = makeBars(200, { drift: 0.004 });
+    const entry = firstUp(base, horizon) + 1;
+    const bars = withSuspended(base, [entry]);
+    expect(runBacktest(base, { horizon }).equity.find((p) => p.date === bars[entry]!.date)!.value).not.toBe(1);
+    expect(runBacktest(bars, { horizon }).equity.find((p) => p.date === bars[entry]!.date)).toEqual({ date: bars[entry]!.date, value: 1 });
+  });
+
+  it('holds through a suspended scheduled exit and sells at the next tradable open, with one exit fee', () => {
+    const horizon = 5;
+    const base = makeBars(200, { drift: 0.004 });
+    const entry = firstUp(base, horizon) + 1;
+    const exit = entry + horizon;
+    const bars = withSuspended(base, [exit]);
+    const report = runBacktest(bars, { horizon });
+    const shares = 1 / (1 + A_SHARE_COSTS.buy) / bars[entry]!.open;
+    const valueOn = (date: string) => report.equity.find((p) => p.date === date)!.value;
+    expect(valueOn(bars[exit]!.date)).toBeCloseTo(shares * bars[exit]!.close, 10);
+    expect(valueOn(bars[exit + 1]!.date)).toBeCloseTo(shares * bars[exit + 1]!.open * (1 - A_SHARE_COSTS.sell), 10);
+  });
+
+  it('sells at the first open back above the lower limit', () => {
+    const horizon = 3;
+    const base = makeBars(200, { drift: 0.004 });
+    const entry = firstUp(base, horizon) + 1;
+    const exit = entry + horizon;
+    const recovery = exit + 3;
+    const bars = withOpens(base, (k) =>
+      k >= exit && k < recovery ? Math.round(base[k - 1]!.close * 0.9 * 100) / 100 : base[k - 1]!.close,
+    );
+    const report = runBacktest(bars, { horizon, priceLimit: 0.1 });
+    const shares = 1 / (1 + A_SHARE_COSTS.buy) / bars[entry]!.open;
+    expect(report.equity.find((p) => p.date === bars[recovery]!.date)!.value).toBeCloseTo(
+      shares * bars[recovery]!.open * (1 - A_SHARE_COSTS.sell),
+      10,
+    );
+  });
+
+  it('keeps the buy-and-hold benchmark flat when the purchase is on the final bar', () => {
+    const report = runBacktest(makeBars(MIN_BARS + 1, { drift: 0.004 }), { horizon: 1 });
+    expect(report.samples).toBe(1);
+    expect(report.buyHoldReturnPct).toBe(0);
+    expect(report.excessReturnPts).toBe(report.strategyReturnPct);
   });
 
   it('models fees for A-share stocks only', () => {

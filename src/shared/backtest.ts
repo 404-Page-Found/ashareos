@@ -29,7 +29,7 @@ export interface BacktestReport {
   rangeCoverage: number | null;
   /** Net return of the long-only strategy after costs, in percent. */
   strategyReturnPct: number;
-  /** Buy at the first scored close and sell at the last future close, after the same costs, in percent; null without samples. */
+  /** Buy at the open after the first scored bar and sell at the last close, after the same costs, in percent; null without samples, 0 when no later session exists to sell. */
   buyHoldReturnPct: number | null;
   /** strategyReturnPct − buyHoldReturnPct, in percentage points; null without samples. */
   excessReturnPts: number | null;
@@ -172,10 +172,14 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
   const signals = byDirection.up.count + byDirection.down.count;
   const hits = byDirection.up.hits + byDirection.down.hits;
   const strategyReturnPct = (value - 1) * 100;
-  const buyHoldReturnPct =
-    samples > 0
-      ? ((bars.at(-1)!.close * (1 - costs.sell)) / (bars[start + 1]!.open * (1 + costs.buy)) - 1) * 100
-      : null;
+  let buyHoldReturnPct: number | null = null;
+  if (samples > 0) {
+    const buyHoldEntry = start + 1;
+    buyHoldReturnPct =
+      buyHoldEntry < bars.length - 1
+        ? ((bars.at(-1)!.close * (1 - costs.sell)) / (bars[buyHoldEntry]!.open * (1 + costs.buy)) - 1) * 100
+        : 0;
+  }
   return {
     horizon,
     from,
