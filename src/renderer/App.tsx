@@ -195,7 +195,7 @@ function Shell({ boot }: { boot: Boot }) {
                       onClick={() => setSelectedSymbol(item.symbol)}
                     >
                       <span className="rail-name">{item.name}</span>
-                      <Sparkline values={sparks.get(item.symbol)} />
+                      <Sparkline values={sparks.get(item.symbol)} tone={tone} />
                       <span className={`num ${tone}`}>{quote && quote.price > 0 ? fmtPct(quote.changePct) : '--'}</span>
                       <span className="muted small num rail-price">{fmtPrice(quote?.price, digitsOf(item.symbol))}</span>
                     </button>
