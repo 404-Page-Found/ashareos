@@ -109,3 +109,18 @@ export function SecurityPicker({ watchlist, selected, onSelect }: PickerProps) {
     </label>
   );
 }
+
+/** Tiny close-price line. Red when the last close is at or above the first, green otherwise (A-share convention). */
+export function Sparkline({ values }: { values: readonly number[] | undefined }) {
+  if (!values || values.length < 2) return <span className="spark" aria-hidden="true" />;
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  const points = values.map((v, i) => `${((i / (values.length - 1)) * 70).toFixed(1)},${(22 - ((v - lo) / span) * 20).toFixed(1)}`).join(' ');
+  const rising = values[values.length - 1]! >= values[0]!;
+  return (
+    <svg className={rising ? 'spark up' : 'spark down'} viewBox="0 0 70 24" aria-hidden="true">
+      <polyline points={points} />
+    </svg>
+  );
+}

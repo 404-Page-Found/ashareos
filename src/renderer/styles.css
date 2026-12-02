@@ -798,7 +798,9 @@ svg.equity {
 
 .rail-item {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr 70px auto;
+  align-items: center;
+  column-gap: 8px;
   width: 100%;
   text-align: left;
   border-color: transparent;
@@ -885,4 +887,37 @@ svg.equity {
 .page > h1 {
   font-size: 1.15rem;
   margin: 0;
+}
+
+.rail-price {
+  grid-column: 1 / -1;
+}
+
+.spark {
+  width: 70px;
+  height: 24px;
+  fill: none;
+  stroke-width: 1.5;
+}
+
+.spark.up {
+  stroke: var(--up);
+}
+
+.spark.down {
+  stroke: var(--down);
+}
+
+.chart .target-range polygon {
+  fill: var(--accent);
+  opacity: 0.22;
+}
+
+.chart .target-range line {
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+}
+
+.workspace.with-rail {
+  grid-template-columns: 250px 1fr;
 }

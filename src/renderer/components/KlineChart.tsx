@@ -17,15 +17,20 @@ const VISIBLE_BARS = 120;
 const GRID_LINES = 4;
 const MA_PERIODS = [5, 10, 20] as const;
 
+/** Bar slots reserved to the right of the last bar for the target range. */
+const TARGET_SLOTS = 12;
+
 interface Props {
   name: string;
+  /** Predicted close range; drawn as a wedge after the last bar. */
+  target?: { low: number; mid: number; high: number };
   bars: readonly Bar[];
   /** Decimals for prices. */
   digits?: number;
 }
 
 /** Candlestick chart with MA5/10/20 and volume, drawn as plain SVG. Red = up, green = down (A-share convention). */
-export function KlineChart({ name, bars, digits = 2 }: Props) {
+export function KlineChart({ name, bars, digits = 2, target }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
   const view = useMemo(() => {
@@ -49,15 +54,20 @@ export function KlineChart({ name, bars, digits = 2 }: Props) {
         }
       }
     }
+    if (target) {
+      lo = Math.min(lo, target.low);
+      hi = Math.max(hi, target.high);
+    }
     const pad = (hi - lo) * 0.04 || hi * 0.01 || 1;
     return { visible, mas, lo: lo - pad, hi: hi + pad, maxVolume };
-  }, [bars]);
+  }, [bars, target]);
 
   const { visible, mas, lo, hi, maxVolume } = view;
   if (visible.length === 0) return <p className="empty">{t('chart.empty')}</p>;
 
   const plotWidth = WIDTH - PAD_LEFT - PAD_RIGHT;
-  const step = plotWidth / visible.length;
+  const slots = visible.length + (target ? TARGET_SLOTS : 0);
+  const step = plotWidth / slots;
   const x = (i: number) => PAD_LEFT + step * (i + 0.5);
   const y = (price: number) => PRICE_BOTTOM - ((price - lo) / (hi - lo)) * (PRICE_BOTTOM - PRICE_TOP);
   const volumeY = (volume: number) => VOLUME_BOTTOM - (maxVolume > 0 ? volume / maxVolume : 0) * (VOLUME_BOTTOM - VOLUME_TOP);
@@ -144,6 +154,15 @@ export function KlineChart({ name, bars, digits = 2 }: Props) {
           const points = values.flatMap((v, i) => (Number.isFinite(v) ? [`${x(i).toFixed(1)},${y(v).toFixed(1)}`] : []));
           return <polyline key={period} className={`ma-line ma${period}`} points={points.join(' ')} />;
         })}
+
+        {target && (
+          <g className="target-range" data-testid="target-range">
+            <polygon
+              points={`${x(visible.length - 1)},${y(visible.at(-1)!.close)} ${x(slots - 1)},${y(target.high)} ${x(slots - 1)},${y(target.low)}`}
+            />
+            <line x1={x(visible.length - 1)} x2={x(slots - 1)} y1={y(visible.at(-1)!.close)} y2={y(target.mid)} />
+          </g>
+        )}
 
         {hoverIndex !== null && <line className="crosshair" x1={x(hoverIndex)} x2={x(hoverIndex)} y1={PRICE_TOP} y2={VOLUME_BOTTOM} />}
 

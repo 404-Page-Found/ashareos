@@ -94,7 +94,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
         <div className="dash-grid">
           <section className="panel dash-chart" aria-label={t('chart.title', { name: selected?.name ?? '' })}>
             <h2>{selected ? t('chart.title', { name: selected.name }) : t('chart.empty')}</h2>
-            {selected && <KlineChart name={selected.name} bars={bars.result.bars} digits={digits} />}
+            {selected && <KlineChart name={selected.name} bars={bars.result.bars} digits={digits} target={prediction.target} />}
           </section>
           <section className="cards dash-cards" aria-label={t('dashboard.direction')} data-testid="prediction">
             <div className="card">

@@ -9,8 +9,8 @@ import { api } from './api';
 import { priceDigits } from '../shared/symbols';
 import { changeClass, fmtPct, fmtPrice } from './format';
 import { UpdateBanner } from './components/UpdateBanner';
-import { errorMessage } from './components/common';
-import { useBars, useNow, useQuotes, useUpdateStatus } from './hooks';
+import { Sparkline, errorMessage } from './components/common';
+import { useBars, useNow, useQuotes, useSparklines, useUpdateStatus } from './hooks';
 import type { BarsState } from './hooks';
 import { BacktestPage } from './pages/Backtest';
 import { DashboardPage } from './pages/Dashboard';
@@ -111,6 +111,7 @@ function Shell({ boot }: { boot: Boot }) {
   const priorityKey = `${settings.providerPriority.join(',')}|${settings.disabledProviders.join(',')}`;
   const symbols = useMemo(() => watchlist.map((item) => item.symbol), [watchlist]);
   const quotes = useQuotes(symbols, settings.refreshSeconds, priorityKey);
+  const sparks = useSparklines(symbols, priorityKey);
   const bars = useBars(selected?.symbol ?? null, `${priorityKey}:${barsVersion}`);
 
   const quoteMap = useMemo(() => new Map((quotes?.quotes ?? []).map((quote) => [quote.symbol, quote])), [quotes]);
@@ -194,8 +195,9 @@ function Shell({ boot }: { boot: Boot }) {
                       onClick={() => setSelectedSymbol(item.symbol)}
                     >
                       <span className="rail-name">{item.name}</span>
+                      <Sparkline values={sparks.get(item.symbol)} />
                       <span className={`num ${tone}`}>{quote && quote.price > 0 ? fmtPct(quote.changePct) : '--'}</span>
-                      <span className="muted small num">{fmtPrice(quote?.price, digitsOf(item.symbol))}</span>
+                      <span className="muted small num rail-price">{fmtPrice(quote?.price, digitsOf(item.symbol))}</span>
                     </button>
                   </li>
                 );
