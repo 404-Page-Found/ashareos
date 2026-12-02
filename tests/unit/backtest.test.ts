@@ -100,7 +100,7 @@ describe('runBacktest', () => {
     report.equity.forEach((point, k) => expect(point.date).toBe(bars[start + k]!.date));
     expect(report.equity.at(-1)!.date).toBe(report.to);
     expect(report.equity[0]).toEqual({ date: bars[start]!.date, value: 1 });
-    expect(report.maxDrawdownPct).toBeGreaterThanOrEqual(maxDrawdown(report.equity.map((e) => e.value)) * 100);
+    expect(report.maxDrawdownPct).toBeCloseTo(maxDrawdown(replayStrategy(bars, 5, A_SHARE_COSTS).marks) * 100, 10);
   });
 
   it('matches an independent replay of trades, costs and marks', () => {
