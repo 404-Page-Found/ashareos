@@ -95,6 +95,7 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
           <p className="notice warn" role="status">
             {t('backtest.noSamples', { min: MIN_BARS + horizon, count: history.length })}
           </p>
+          {selected && !feesModelled(selected.symbol) && <p className="notice warn">{t('backtest.feesNotModelled')}</p>}
         </section>
       ) : (
         <>

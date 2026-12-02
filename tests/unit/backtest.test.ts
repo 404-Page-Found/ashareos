@@ -1,7 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { A_SHARE_COSTS, NO_COSTS, feesModelled, maxDrawdown, runBacktest } from '../../src/shared/backtest';
+import type { TradingCosts } from '../../src/shared/backtest';
 import { MIN_BARS, predict } from '../../src/shared/rules/engine';
+import type { Bar } from '../../src/shared/types';
 import { makeBars } from './helpers';
+
+/** Independent replay of the long-only rule: terminal value and the mark-to-market values per bar. */
+function replayStrategy(bars: readonly Bar[], horizon: number, costs: TradingCosts) {
+  const marks: number[] = [];
+  let value = 1;
+  let i = MIN_BARS - 1;
+  marks.push(value);
+  while (i + horizon < bars.length) {
+    if (predict(bars.slice(0, i + 1), { horizon })?.direction !== 'up') {
+      i++;
+      marks.push(value);
+      continue;
+    }
+    const shares = value / (1 + costs.buy) / bars[i]!.close;
+    marks.push(value / (1 + costs.buy));
+    for (let k = i + 1; k <= i + horizon; k++) {
+      marks.push(shares * bars[k]!.close * (k === i + horizon ? 1 - costs.sell : 1));
+    }
+    value = marks.at(-1)!;
+    i += horizon;
+  }
+  for (let k = i + 1; k < bars.length; k++) marks.push(value);
+  return { value, marks };
+}
 
 describe('maxDrawdown', () => {
   it('finds the largest peak-to-trough decline', () => {
@@ -74,8 +100,17 @@ describe('runBacktest', () => {
     report.equity.forEach((point, k) => expect(point.date).toBe(bars[start + k]!.date));
     expect(report.equity.at(-1)!.date).toBe(report.to);
     expect(report.equity[0]).toEqual({ date: bars[start]!.date, value: 1 });
-    expect(report.equity.at(-1)!.value).toBeCloseTo(1 + report.strategyReturnPct / 100, 10);
     expect(report.maxDrawdownPct).toBeGreaterThanOrEqual(maxDrawdown(report.equity.map((e) => e.value)) * 100);
+  });
+
+  it('matches an independent replay of trades, costs and marks', () => {
+    const horizon = 5;
+    const bars = makeBars(200, { noise: 0.03, seed: 8 });
+    const report = runBacktest(bars, { horizon });
+    const replay = replayStrategy(bars, horizon, A_SHARE_COSTS);
+    expect(report.equity.at(-1)!.value).toBeCloseTo(replay.value, 10);
+    expect(report.strategyReturnPct).toBeCloseTo((replay.value - 1) * 100, 10);
+    expect(report.maxDrawdownPct).toBeCloseTo(maxDrawdown(replay.marks) * 100, 10);
   });
 
   it('is flat with no drawdown when the strategy never buys', () => {
@@ -109,6 +144,7 @@ describe('runBacktest', () => {
   it('models fees for A-share stocks only', () => {
     expect(feesModelled('SH600519')).toBe(true);
     expect(feesModelled('SZ000001')).toBe(true);
+    expect(feesModelled('BJ920002')).toBe(true);
     expect(feesModelled('SH000001')).toBe(false);
     expect(feesModelled('SH510300')).toBe(false);
     expect(feesModelled('HK00700')).toBe(false);
