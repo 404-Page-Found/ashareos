@@ -120,7 +120,7 @@ test('indicator details explain every rule', async () => {
 test('backtest reports hit rate, error and drawdown', async () => {
   await page.getByTestId('nav-backtest').click();
   const metrics = page.getByTestId('backtest-metrics');
-  for (const label of ['命中率', '平均误差', '信号最大回撤']) {
+  for (const label of ['命中率', '平均误差', '策略最大回撤']) {
     await expect(metrics.getByText(label, { exact: true })).toBeVisible();
   }
   await expect(page.getByTestId('disclaimer')).toBeVisible();
