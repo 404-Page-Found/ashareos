@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { runBacktest } from '../../shared/backtest';
 import type { BacktestReport } from '../../shared/backtest';
+import { A_SHARE_COSTS, NO_COSTS, feesModelled } from '../../shared/backtest';
 import { t } from '../../shared/i18n';
 import { completedBars, liveCutoffDate } from '../../shared/preclose';
 import { MIN_BARS } from '../../shared/rules/engine';
@@ -55,7 +56,14 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
   const cutoff = selected ? liveCutoffDate(selected.symbol, ctx.now) : '';
   const history = useMemo(() => completedBars(bars.result?.bars ?? [], cutoff), [bars.result, cutoff]);
   const report = useMemo(
-    () => (selected && history.length > 0 ? runBacktest(history, { horizon, targetKind: 'close', priceLimit: priceLimit(selected.symbol, selected.name) }) : null),
+    () =>
+      selected && history.length > 0
+        ? runBacktest(
+            history,
+            { horizon, targetKind: 'close', priceLimit: priceLimit(selected.symbol, selected.name) },
+            feesModelled(selected.symbol) ? A_SHARE_COSTS : NO_COSTS,
+          )
+        : null,
     [history, horizon, selected],
   );
 
@@ -178,6 +186,7 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
           )}
 
           <section className="panel">
+            {selected && !feesModelled(selected.symbol) && <p className="notice warn">{t('backtest.feesNotModelled')}</p>}
             <p className="muted small">{t('backtest.notes', { n: horizon })}</p>
             <DataStatus result={bars.result} error={bars.error} />
           </section>

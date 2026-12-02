@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maxDrawdown, runBacktest } from '../../src/shared/backtest';
+import { A_SHARE_COSTS, NO_COSTS, feesModelled, maxDrawdown, runBacktest } from '../../src/shared/backtest';
 import { MIN_BARS, predict } from '../../src/shared/rules/engine';
 import { makeBars } from './helpers';
 
@@ -34,12 +34,12 @@ describe('runBacktest', () => {
     expect(neutral.hits).toBe(0);
   });
 
-  it('gets a perfect hit rate and no drawdown on a monotonic uptrend', () => {
+  it('gets a perfect hit rate on a monotonic uptrend, with only entry fees dipping the curve', () => {
     const report = runBacktest(makeBars(200, { drift: 0.004 }), { horizon: 5 });
     expect(report.signals).toBeGreaterThan(0);
     expect(report.byDirection.down.count).toBe(0);
     expect(report.hitRate).toBe(1);
-    expect(report.maxDrawdownPct).toBe(0);
+    expect(report.maxDrawdownPct).toBeCloseTo((A_SHARE_COSTS.buy / (1 + A_SHARE_COSTS.buy)) * 100, 10);
     expect(report.strategyReturnPct).toBeGreaterThan(0);
   });
 
@@ -66,16 +66,16 @@ describe('runBacktest', () => {
     expect(report.avgErrorPct).toBeCloseTo((errorSum / samples) * 100, 10);
   });
 
-  it('marks the equity curve to market on every bar from the first scored bar', () => {
+  it('marks the equity curve to market on every bar from the first scored bar to the last', () => {
     const bars = makeBars(200, { noise: 0.03, seed: 8 });
     const report = runBacktest(bars, { horizon: 5 });
     const start = MIN_BARS - 1;
-    const lastIndex = bars.findIndex((bar) => bar.date === report.equity.at(-1)!.date);
-    expect(report.equity).toHaveLength(lastIndex - start + 1);
+    expect(report.equity).toHaveLength(bars.length - start);
     report.equity.forEach((point, k) => expect(point.date).toBe(bars[start + k]!.date));
+    expect(report.equity.at(-1)!.date).toBe(report.to);
     expect(report.equity[0]).toEqual({ date: bars[start]!.date, value: 1 });
     expect(report.equity.at(-1)!.value).toBeCloseTo(1 + report.strategyReturnPct / 100, 10);
-    expect(report.maxDrawdownPct).toBeCloseTo(maxDrawdown(report.equity.map((e) => e.value)) * 100, 10);
+    expect(report.maxDrawdownPct).toBeGreaterThanOrEqual(maxDrawdown(report.equity.map((e) => e.value)) * 100);
   });
 
   it('is flat with no drawdown when the strategy never buys', () => {
@@ -94,5 +94,24 @@ describe('runBacktest', () => {
     const expected = ((last.close * (1 - 0.0018)) / (first.close * (1 + 0.0013)) - 1) * 100;
     expect(report.buyHoldReturnPct).toBeCloseTo(expected, 10);
     expect(report.excessReturnPts).toBeCloseTo(report.strategyReturnPct - report.buyHoldReturnPct!, 10);
+  });
+
+  it('charges no fees when the instrument has no modelled cost schedule', () => {
+    const horizon = 5;
+    const bars = makeBars(200, { noise: 0.03, seed: 8 });
+    const free = runBacktest(bars, { horizon }, NO_COSTS);
+    const first = bars.find((bar) => bar.date === free.from)!;
+    const last = bars.find((bar) => bar.date === free.to)!;
+    expect(free.buyHoldReturnPct).toBeCloseTo((last.close / first.close - 1) * 100, 10);
+    expect(free.strategyReturnPct).toBeGreaterThan(runBacktest(bars, { horizon }).strategyReturnPct);
+  });
+
+  it('models fees for A-share stocks only', () => {
+    expect(feesModelled('SH600519')).toBe(true);
+    expect(feesModelled('SZ000001')).toBe(true);
+    expect(feesModelled('SH000001')).toBe(false);
+    expect(feesModelled('SH510300')).toBe(false);
+    expect(feesModelled('HK00700')).toBe(false);
+    expect(feesModelled('USAAPL.OQ')).toBe(false);
   });
 });

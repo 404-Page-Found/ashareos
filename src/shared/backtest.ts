@@ -8,6 +8,7 @@
  */
 import { MIN_BARS, computeIndicators, evaluateAt } from './rules/engine';
 import type { Direction, PredictOptions } from './rules/engine';
+import { isAShare, kindOf } from './symbols';
 import type { Bar } from './types';
 
 export interface BacktestReport {
@@ -32,16 +33,27 @@ export interface BacktestReport {
   buyHoldReturnPct: number | null;
   /** strategyReturnPct − buyHoldReturnPct, in percentage points; null without samples. */
   excessReturnPts: number | null;
-  /** Largest peak-to-trough decline of the strategy equity curve, in percent (>= 0). */
+  /** Largest peak-to-trough decline of the strategy's marks, including entry fees, in percent (>= 0). */
   maxDrawdownPct: number;
   /** Mark-to-market equity, one point per bar from the first scored bar, starting at 1. */
   equity: { date: string; value: number }[];
 }
 
-/** Commission 0.03% and slippage 0.1% on buys. */
-const BUY_COST_RATE = 0.0013;
-/** Commission 0.03%, stamp duty 0.05% and slippage 0.1% on sells. */
-const SELL_COST_RATE = 0.0018;
+export interface TradingCosts {
+  /** Fraction of the traded value charged on entry. */
+  buy: number;
+  /** Fraction of the traded value charged on exit. */
+  sell: number;
+}
+
+/** Commission 0.03% and slippage 0.1% on buys; plus stamp duty 0.05% on sells. */
+export const A_SHARE_COSTS: TradingCosts = { buy: 0.0013, sell: 0.0018 };
+export const NO_COSTS: TradingCosts = { buy: 0, sell: 0 };
+
+/** The A-share cost model covers A-share stocks only; indices cannot be bought and fund fees differ. */
+export function feesModelled(symbol: string): boolean {
+  return isAShare(symbol) && kindOf(symbol) === 'stock';
+}
 
 const SIGN: Record<Direction, number> = { up: 1, down: -1, neutral: 0 };
 
@@ -63,7 +75,7 @@ export function maxDrawdown(values: readonly number[]): number {
  * Costs are charged on entry and exit. Limit-up/limit-down fills and overnight
  * execution are not modelled, so this approximates a tradable result.
  */
-export function runBacktest(bars: readonly Bar[], options: PredictOptions): BacktestReport {
+export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs: TradingCosts = A_SHARE_COSTS): BacktestReport {
   const { horizon } = options;
   const ind = computeIndicators(bars);
   const byDirection: BacktestReport['byDirection'] = {
@@ -103,31 +115,44 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
   }
 
   const equity: { date: string; value: number }[] = [];
+  // Every mark-to-market value, including the post-fee value on entry bars that the curve overwrites.
+  const marks: number[] = [];
+  const mark = (date: string, markValue: number) => {
+    equity.push({ date, value: markValue });
+    marks.push(markValue);
+  };
   let value = 1;
-  if (samples > 0) equity.push({ date: bars[start]!.date, value });
   let i = start;
-  while (i + horizon < bars.length) {
-    const prediction = evaluateAt(bars, ind, i, options);
-    if (prediction?.direction !== 'up') {
-      i++;
-      equity.push({ date: bars[i]!.date, value });
-      continue;
+  if (samples > 0) {
+    mark(bars[start]!.date, value);
+    while (i + horizon < bars.length) {
+      const prediction = evaluateAt(bars, ind, i, options);
+      if (prediction?.direction !== 'up') {
+        i++;
+        mark(bars[i]!.date, value);
+        continue;
+      }
+      // Bar i already holds its pre-entry mark; restate it after the entry fee.
+      const entryValue = value / (1 + costs.buy);
+      equity.at(-1)!.value = entryValue;
+      marks.push(entryValue);
+      const shares = entryValue / bars[i]!.close;
+      for (let k = i + 1; k <= i + horizon; k++) {
+        const bar = bars[k]!;
+        const exitFactor = k === i + horizon ? 1 - costs.sell : 1;
+        mark(bar.date, shares * bar.close * exitFactor);
+      }
+      i += horizon;
+      value = equity.at(-1)!.value;
     }
-    const shares = value / (bars[i]!.close * (1 + BUY_COST_RATE));
-    for (let k = i + 1; k <= i + horizon; k++) {
-      const bar = bars[k]!;
-      const exitFactor = k === i + horizon ? 1 - SELL_COST_RATE : 1;
-      equity.push({ date: bar.date, value: shares * bar.close * exitFactor });
-    }
-    i += horizon;
-    value = equity.at(-1)!.value;
+    for (let k = i + 1; k < bars.length; k++) mark(bars[k]!.date, value);
   }
 
   const signals = byDirection.up.count + byDirection.down.count;
   const hits = byDirection.up.hits + byDirection.down.hits;
   const strategyReturnPct = (value - 1) * 100;
   const buyHoldReturnPct =
-    samples > 0 ? ((lastClose * (1 - SELL_COST_RATE)) / (firstClose * (1 + BUY_COST_RATE)) - 1) * 100 : null;
+    samples > 0 ? ((lastClose * (1 - costs.sell)) / (firstClose * (1 + costs.buy)) - 1) * 100 : null;
   return {
     horizon,
     from,
@@ -142,7 +167,7 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions): Back
     strategyReturnPct,
     buyHoldReturnPct,
     excessReturnPts: buyHoldReturnPct === null ? null : strategyReturnPct - buyHoldReturnPct,
-    maxDrawdownPct: maxDrawdown(equity.map((point) => point.value)) * 100,
+    maxDrawdownPct: maxDrawdown(marks) * 100,
     equity,
   };
 }
