@@ -109,6 +109,8 @@ if (!app.requestSingleInstanceLock()) {
       settings = DEFAULT_SETTINGS;
     }
     nativeTheme.themeSource = settings.theme;
+    // BrowserWindow's icon option is ignored on macOS, so the Dock icon is set explicitly.
+    if (process.platform === 'darwin') app.dock?.setIcon(appIcon);
 
     const http = createHttpClient({
       offline: offlineMode,
