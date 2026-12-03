@@ -8,6 +8,7 @@ directories:
 
 files:
   - dist/**
+  - build/icon.png
   - package.json
   - LICENSE
   - NOTICE
@@ -27,6 +28,7 @@ publish:
 generateUpdatesFilesForAllChannels: true
 
 win:
+  icon: build/icon.png
   target:
     - target: nsis
       arch: [x64]
@@ -44,6 +46,7 @@ portable:
   artifactName: ${productName}-${version}-portable-${arch}.${ext}
 
 mac:
+  icon: build/icon.png
   category: public.app-category.finance
   target:
     - target: dmg

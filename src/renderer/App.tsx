@@ -163,6 +163,7 @@ function Shell({ boot }: { boot: Boot }) {
   return (
     <div className="shell">
       <header className="topbar">
+        <img className="brand-icon" src="./icon.png" alt="" width={22} height={22} />
         <span className="brand-name">{t('app.name')}</span>
         <nav className="topnav" aria-label={t('nav.label')}>
           {PAGES.map(({ id, label }) => (

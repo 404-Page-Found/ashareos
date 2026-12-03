@@ -730,6 +730,13 @@ svg.equity {
   border-bottom: 1px solid var(--border);
 }
 
+.topbar .brand-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
 .topbar .brand-name {
   font-size: 1.1rem;
   color: var(--accent);
