@@ -224,7 +224,11 @@ docs/          GitHub Pages 落地页
 
 - 应用通过 `electron-updater` 检查本仓库的 GitHub Releases。发现新版本时界面顶部会出现提示，**由你确认后才下载**，下载完成后再确认重启安装。
 - 更新通道在“设置 → 软件更新”中选择：**稳定版**只接收正式版本；**测试版**还会接收预发布版本（如 `0.2.0-beta.1`）。可以关闭启动时的自动检查。
-- 发布流程（`.github/workflows/release.yml`）：把 `package.json` 的版本号改好并推送同名标签（如 `v0.2.0`；带预发布后缀如 `v0.2.0-beta.1` 的会标记为预发布），CI 会先运行代码检查和单元测试，再在三个平台上构建，把安装包和 `latest.yml` / `latest-mac.yml` / `latest-linux.yml` 等更新元数据上传到草稿 Release。草稿**不会自动发布**：维护者审阅生成的发布说明后手动发布，发布之后应用内的自动更新才能检测到新版本。也可以在 Actions 页面手动运行 Release 工作流，输入标签（如 `v0.2.0`）；标签必须与 `package.json` 的版本号一致。标签不存在时，会在所选分支的最新提交上创建并推送；已存在则发布该标签指向的提交。
+- 发布流程（`.github/workflows/release.yml`）：
+  1. 把 `package.json` 的版本号改好，推送同名标签（如 `v0.2.0`；带预发布后缀的如 `v0.2.0-beta.1` 会标记为预发布）。
+  2. CI 先运行代码检查和单元测试，再在三个平台上构建，并把安装包和 `latest.yml` / `latest-mac.yml` / `latest-linux.yml` 等更新元数据上传到草稿 Release。
+  3. 草稿**不会自动发布**：维护者审阅生成的发布说明后手动发布。只有发布之后，应用内的自动更新才能检测到新版本。
+- 也可以在 Actions 页面手动运行 Release 工作流，输入标签（如 `v0.2.0`）；标签必须与 `package.json` 的版本号一致。标签不存在时，会在所选分支的最新提交上创建并推送；已存在则发布该标签指向的提交。
 - 代码签名与公证是可选的，通过仓库 Secrets 配置：`CSC_LINK`、`CSC_KEY_PASSWORD`（Windows / macOS 证书），`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`（macOS 公证）。未配置时构建未签名的安装包。
 - 落地页在 `docs/`，由 GitHub Pages 从 `main` 分支的 `/docs` 目录直接发布（Settings → Pages → Source 选择 “Deploy from a branch”），无需额外工作流。
 
