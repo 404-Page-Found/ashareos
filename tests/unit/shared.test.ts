@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsvBars } from '../../src/shared/csv';
-import { completedBars, isInPreCloseWindow, liveCutoffDate, mergeLiveBar, parseHHmm, toChinaTime, tradingMinutesElapsed, wallTimeToInstant } from '../../src/shared/preclose';
+import { completedBars, isInTradingHours, liveCutoffDate, mergeLiveBar, toChinaTime, tradingMinutesElapsed, wallTimeToInstant } from '../../src/shared/preclose';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/shared/settings';
 import { isAShare, isValidSymbol, kindOf, normalizeSymbol, priceDigits, priceLimit } from '../../src/shared/symbols';
 import type { Bar, Quote } from '../../src/shared/types';
 
-describe('China time and the pre-close window', () => {
+describe('China time and realtime mode', () => {
   // 2026-11-27 is a Friday; 06:45 UTC is 14:45 in China.
   const friday = toChinaTime(new Date('2026-11-27T06:45:00Z'));
 
@@ -14,27 +14,19 @@ describe('China time and the pre-close window', () => {
     expect(toChinaTime(new Date('2026-11-27T17:00:00Z'))).toMatchObject({ date: '2026-11-28', minutes: 60, weekday: 6 });
   });
 
-  it('parses HH:mm strictly', () => {
-    expect(parseHHmm('14:30')).toBe(870);
-    expect(parseHHmm('24:00')).toBeNull();
-    expect(parseHHmm('9:30')).toBeNull();
+  it('is inside trading hours on weekday mornings and afternoons, not at lunch or on weekends', () => {
+    expect(isInTradingHours(friday)).toBe(true);
+    expect(isInTradingHours({ ...friday, minutes: 570 })).toBe(true);
+    expect(isInTradingHours({ ...friday, minutes: 689 })).toBe(true);
+    expect(isInTradingHours({ ...friday, minutes: 690 })).toBe(false);
+    expect(isInTradingHours({ ...friday, minutes: 720 })).toBe(false);
+    expect(isInTradingHours({ ...friday, minutes: 780 })).toBe(true);
+    expect(isInTradingHours({ ...friday, minutes: 899 })).toBe(true);
+    expect(isInTradingHours({ ...friday, minutes: 900 })).toBe(false);
+    expect(isInTradingHours({ ...friday, minutes: 569 })).toBe(false);
+    expect(isInTradingHours({ ...friday, weekday: 6 })).toBe(false);
+    expect(isInTradingHours({ ...friday, weekday: 0 })).toBe(false);
   });
-
-  it('is inside the default window at 14:45 on a weekday, inclusive of both ends', () => {
-    expect(isInPreCloseWindow(friday, '14:30', '15:00')).toBe(true);
-    expect(isInPreCloseWindow({ ...friday, minutes: 870 }, '14:30', '15:00')).toBe(true);
-    expect(isInPreCloseWindow({ ...friday, minutes: 900 }, '14:30', '15:00')).toBe(true);
-    expect(isInPreCloseWindow({ ...friday, minutes: 869 }, '14:30', '15:00')).toBe(false);
-    expect(isInPreCloseWindow({ ...friday, minutes: 901 }, '14:30', '15:00')).toBe(false);
-  });
-
-  it('is never inside the window on weekends or with a malformed window', () => {
-    expect(isInPreCloseWindow({ ...friday, weekday: 6 }, '14:30', '15:00')).toBe(false);
-    expect(isInPreCloseWindow({ ...friday, weekday: 0 }, '14:30', '15:00')).toBe(false);
-    expect(isInPreCloseWindow(friday, '15:00', '14:30')).toBe(false);
-    expect(isInPreCloseWindow(friday, 'bad', '15:00')).toBe(false);
-  });
-
   it('counts trading minutes across the lunch break', () => {
     const at = (h: number, m: number) => tradingMinutesElapsed(h * 60 + m);
     expect([at(9, 0), at(9, 30), at(10, 30), at(11, 30), at(12, 15), at(13, 0), at(14, 30), at(15, 0), at(18, 0)]).toEqual([
@@ -232,10 +224,15 @@ describe('sanitizeSettings', () => {
 
   it('applies a partial patch on top of the current settings', () => {
     const current = { ...DEFAULT_SETTINGS, horizon: 10, theme: 'dark' as const };
-    const next = sanitizeSettings({ preClose: { enabled: true, start: '14:40' } }, current);
+    const next = sanitizeSettings({ preClose: { enabled: true, target: 'nextRange' } }, current);
     expect(next.horizon).toBe(10);
     expect(next.theme).toBe('dark');
-    expect(next.preClose).toEqual({ enabled: true, start: '14:40', end: '15:00', target: 'nextClose' });
+    expect(next.preClose).toEqual({ enabled: true, target: 'nextRange' });
+  });
+
+  it('drops the retired pre-close window fields from saved settings', () => {
+    const next = sanitizeSettings({ preClose: { enabled: true, start: '14:40', end: '15:00' } });
+    expect(next.preClose).toEqual({ enabled: true, target: 'nextClose' });
   });
 
   it('rejects invalid values', () => {
@@ -244,7 +241,7 @@ describe('sanitizeSettings', () => {
       theme: 'neon',
       refreshSeconds: 1,
       update: { channel: 'nightly' },
-      preClose: { start: '15:30', end: '14:00', target: 'x' },
+      preClose: { target: 'x' },
       providerPriority: ['tencent', 'evil', 'tencent'],
       disabledProviders: ['csv', 'evil', 'csv'],
     });

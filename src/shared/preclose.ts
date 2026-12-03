@@ -1,13 +1,11 @@
 /**
- * Pre-close mode helpers: China-time clock, the pre-close window, and merging
+ * Realtime mode helpers: China-time clock, trading hours, and merging
  * the latest quote into the daily series as a provisional bar.
  */
 import { parseSymbol } from './symbols';
 import type { Market } from './symbols';
 import type { Bar, Quote } from './types';
 
-export const DEFAULT_PRE_CLOSE_START = '14:30';
-export const DEFAULT_PRE_CLOSE_END = '15:00';
 /** Continuous-auction minutes in a full session: 09:30–11:30 and 13:00–15:00. */
 export const SESSION_MINUTES = 240;
 
@@ -88,23 +86,15 @@ export function wallTimeToInstant(wall: WallTime, timeZone: string): Date {
   return new Date(asUtc - offsetAt(first));
 }
 
-/** Parse "HH:mm" into minutes since midnight; null when malformed. */
-export function parseHHmm(value: string): number | null {
-  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-}
-
 /**
- * True on a weekday when China time is within [start, end].
+ * True on a weekday during the A-share continuous auction (09:30–11:30, 13:00–15:00).
  * Exchange holidays are not known here; callers should also check that the
  * quote is dated today (see mergeLiveBar).
  */
-export function isInPreCloseWindow(now: ChinaTime, start: string, end: string): boolean {
-  const from = parseHHmm(start);
-  const to = parseHHmm(end);
-  if (from === null || to === null || from > to) return false;
+export function isInTradingHours(now: ChinaTime): boolean {
   if (now.weekday === 0 || now.weekday === 6) return false;
-  return now.minutes >= from && now.minutes <= to;
+  const { minutes } = now;
+  return (minutes >= 570 && minutes < 690) || (minutes >= 780 && minutes < 900);
 }
 
 /** Trading minutes elapsed in the session at `minutes` since midnight (0…240). */

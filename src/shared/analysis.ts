@@ -2,7 +2,7 @@
  * Turns raw data (daily bars + latest quote) and settings into the inputs and
  * outputs shown on the prediction and indicator screens.
  */
-import { completedBars, isInPreCloseWindow, liveCutoffDate, mergeLiveBar, toChinaTime } from './preclose';
+import { completedBars, isInTradingHours, liveCutoffDate, mergeLiveBar, toChinaTime } from './preclose';
 import type { LiveMerge } from './preclose';
 import { MIN_BARS, computeIndicators, evaluateAt } from './rules/engine';
 import type { IndicatorSet, Prediction, TargetKind } from './rules/engine';
@@ -28,9 +28,10 @@ export interface Analysis {
   preClose: {
     /** False for markets other than Shanghai/Shenzhen/Beijing. */
     supported: boolean;
-    /** Pre-close mode is switched on and supported for this security. */
+    /** Realtime mode is switched on and supported for this security. */
     enabled: boolean;
-    inWindow: boolean;
+    /** China-time trading hours right now (weekday, 09:30–11:30 and 13:00–15:00). */
+    inTradingHours: boolean;
     /** Null when pre-close mode is off. */
     merge: LiveMerge | null;
   };
@@ -38,14 +39,14 @@ export interface Analysis {
 
 /**
  * Standard mode: completed sessions only, configured horizon, closing-price target.
- * Pre-close mode: the latest quote stands in for today's close and the
+ * Realtime mode: the latest quote stands in for today's close and the
  * prediction is for the next session (horizon 1) with the configured target.
  */
 export function analyse(input: AnalysisInput): Analysis {
   const { settings } = input;
   const now = toChinaTime(input.now);
   const completed = completedBars(input.bars, liveCutoffDate(input.symbol, input.now));
-  // The pre-close window and volume scaling are defined on the A-share session.
+  // The trading-hours notice and volume scaling are defined on the A-share session.
   const supported = isAShare(input.symbol);
   const enabled = settings.preClose.enabled && supported;
   const merge = enabled ? mergeLiveBar(completed, input.quote, input.now) : null;
@@ -65,6 +66,6 @@ export function analyse(input: AnalysisInput): Analysis {
     prediction,
     horizon,
     targetKind,
-    preClose: { supported, enabled, inWindow: isInPreCloseWindow(now, settings.preClose.start, settings.preClose.end), merge },
+    preClose: { supported, enabled, inTradingHours: isInTradingHours(now), merge },
   };
 }

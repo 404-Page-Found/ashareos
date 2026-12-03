@@ -65,8 +65,8 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
 
       {preActive && analysis && (
         <section className="panel" aria-label={t('dashboard.preCloseToggle')}>
-          <p className={analysis?.preClose.inWindow ? 'notice ok' : 'notice warn'} role="status">
-            {t(analysis?.preClose.inWindow ? 'dashboard.preCloseInWindow' : 'dashboard.preCloseOutOfWindow', { start: pre.start, end: pre.end })}
+          <p className={analysis?.preClose.inTradingHours ? 'notice ok' : 'notice warn'} role="status">
+            {t(analysis?.preClose.inTradingHours ? 'dashboard.realtimeInTradingHours' : 'dashboard.realtimeOutOfTradingHours')}
           </p>
           {merge?.provisional && quote && (
             <p className="muted">

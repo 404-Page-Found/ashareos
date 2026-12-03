@@ -1,4 +1,3 @@
-import { DEFAULT_PRE_CLOSE_END, DEFAULT_PRE_CLOSE_START, parseHHmm } from './preclose';
 import type { ProviderId, Settings } from './types';
 
 export const HORIZON_OPTIONS = [1, 3, 5, 10, 20] as const;
@@ -16,8 +15,6 @@ export const DEFAULT_SETTINGS: Settings = {
   horizon: 5,
   preClose: {
     enabled: false,
-    start: DEFAULT_PRE_CLOSE_START,
-    end: DEFAULT_PRE_CLOSE_END,
     target: 'nextClose',
   },
   theme: 'system',
@@ -48,12 +45,6 @@ export function sanitizeSettings(input: unknown, base: Settings = DEFAULT_SETTIN
   const disabled = ALL_PROVIDERS.filter((id) => disabledRaw.includes(id));
 
   const pre = isObject(raw.preClose) ? raw.preClose : {};
-  let start = typeof pre.start === 'string' && parseHHmm(pre.start) !== null ? pre.start : base.preClose.start;
-  let end = typeof pre.end === 'string' && parseHHmm(pre.end) !== null ? pre.end : base.preClose.end;
-  if (parseHHmm(start)! > parseHHmm(end)!) {
-    start = base.preClose.start;
-    end = base.preClose.end;
-  }
 
   const update = isObject(raw.update) ? raw.update : {};
   const refresh = typeof raw.refreshSeconds === 'number' && Number.isFinite(raw.refreshSeconds) ? raw.refreshSeconds : base.refreshSeconds;
@@ -64,8 +55,6 @@ export function sanitizeSettings(input: unknown, base: Settings = DEFAULT_SETTIN
     horizon: oneOf(raw.horizon, HORIZON_OPTIONS, base.horizon),
     preClose: {
       enabled: typeof pre.enabled === 'boolean' ? pre.enabled : base.preClose.enabled,
-      start,
-      end,
       target: oneOf(pre.target, ['nextClose', 'nextRange'] as const, base.preClose.target),
     },
     theme: oneOf(raw.theme, ['system', 'light', 'dark'] as const, base.theme),
