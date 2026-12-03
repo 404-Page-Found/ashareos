@@ -28,6 +28,7 @@ const offlineMode = process.env.ASHAREOS_OFFLINE === '1';
 const devServerUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL || undefined;
 const rendererFile = join(__dirname, '../renderer/index.html');
 const rendererUrl = devServerUrl ?? pathToFileURL(rendererFile).href;
+const appIcon = join(__dirname, '../../build/icon.png');
 
 function originOf(url: string): string {
   try {
@@ -62,6 +63,7 @@ function createWindow(): void {
     minHeight: 640,
     show: false,
     title: 'AShareOS',
+    icon: appIcon,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#14171c' : '#f5f6f8',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

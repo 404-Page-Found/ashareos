@@ -8,6 +8,7 @@ directories:
 
 files:
   - dist/**
+  - build/icon.png
   - package.json
   - LICENSE
   - NOTICE
