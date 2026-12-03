@@ -76,10 +76,19 @@ describe('mergeLiveBar', () => {
     expect(merged.provisional).toBe(false);
   });
 
-  it('keeps the final daily bar once the session is over', () => {
-    const merged = mergeLiveBar(bars, quote('2026-11-26T15:00:03+08:00'), new Date('2026-11-26T15:01:00+08:00'));
-    expect(merged).toMatchObject({ provisional: false, volumeScale: 1 });
-    expect(merged.bars).toEqual(bars);
+  it('uses a quote from the opening minute without dividing by zero', () => {
+    const merged = mergeLiveBar(bars, quote('2026-11-27T09:30:20+08:00'), new Date('2026-11-27T09:31:00+08:00'));
+    expect(merged.provisional).toBe(true);
+    expect(merged.volumeScale).toBe(240);
+    expect(merged.bars[2]!.volume).toBeCloseTo(700 * 240, 9);
+  });
+
+  it('replaces a same-day bar fetched before the close with the closing quote', () => {
+    const merged = mergeLiveBar(bars, quote('2026-11-26T15:00:03+08:00', { price: 11.9 }), new Date('2026-11-26T15:01:00+08:00'));
+    expect(merged).toMatchObject({ provisional: true, volumeScale: 1 });
+    expect(merged.bars).toHaveLength(2);
+    expect(merged.bars[1]).toMatchObject({ date: '2026-11-26', close: 11.9 });
+    expect(bars[1]!.close).toBe(11);
   });
 
   it('ignores quotes that are older, pre-open, missing, priceless or stale', () => {

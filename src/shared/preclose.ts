@@ -166,12 +166,14 @@ export interface LiveMerge {
  * Merge the latest quote into daily bars as the current session's bar.
  *
  * Only a quote for today (China time) that is newer than the last bar is used,
- * and it is appended, so completed bars are never replaced. Mid-session volume
- * is scaled to a full-session estimate (× 240 / elapsed minutes) so
- * volume-based indicators stay comparable with completed days. A stale quote,
- * a quote from another day, one not newer than the last bar, one far newer
- * than it (the history is out of date, so a live bar would sit after a gap),
- * or with a non-positive price, leaves the series unchanged.
+ * and it is appended. The exception is a quote at or after the afternoon close
+ * for a last bar dated today: that bar was fetched before the close and is
+ * replaced by the closing quote, so the prediction does not keep a partial
+ * close. Mid-session volume is scaled to a full-session estimate (× 240 /
+ * elapsed minutes) so volume-based indicators stay comparable with completed
+ * days. A stale quote, a quote from another day, one not newer than the last
+ * bar, one far newer than it (the history is out of date, so a live bar would
+ * sit after a gap), or with a non-positive price, leaves the series unchanged.
  */
 export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now: Date): LiveMerge {
   const unchanged: LiveMerge = { bars: bars.slice(), provisional: false, volumeScale: 1 };
@@ -181,11 +183,13 @@ export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now
   const at = toChinaTime(instant);
   if (at.date !== toChinaTime(now).date) return unchanged;
   const last = bars[bars.length - 1];
-  if (last && at.date <= last.date) return unchanged;
+  const closing = last !== undefined && at.date === last.date && at.minutes >= AFTERNOON_CLOSE;
+  if (last && at.date < last.date) return unchanged;
+  if (last && at.date === last.date && !closing) return unchanged;
   if (last && daysBetween(last.date, at.date) > MAX_LIVE_GAP_DAYS) return unchanged;
 
-  const elapsed = tradingMinutesElapsed(at.minutes);
-  if (elapsed <= 0) return unchanged;
+  if (at.minutes < MORNING_OPEN) return unchanged;
+  const elapsed = Math.max(tradingMinutesElapsed(at.minutes), 1);
   const volumeScale = elapsed < SESSION_MINUTES ? SESSION_MINUTES / elapsed : 1;
 
   const open = quote.open > 0 ? quote.open : quote.price;
@@ -198,5 +202,6 @@ export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now
     volume: quote.volume * volumeScale,
     amount: quote.amount * volumeScale,
   };
-  return { bars: [...bars, live], provisional: true, volumeScale };
+  const kept = closing ? bars.slice(0, -1) : bars;
+  return { bars: [...kept, live], provisional: true, volumeScale };
 }
