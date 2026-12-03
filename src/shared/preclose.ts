@@ -86,6 +86,11 @@ export function wallTimeToInstant(wall: WallTime, timeZone: string): Date {
   return new Date(asUtc - offsetAt(first));
 }
 
+const MORNING_OPEN = 9 * 60 + 30;
+const MORNING_CLOSE = 11 * 60 + 30;
+const AFTERNOON_OPEN = 13 * 60;
+const AFTERNOON_CLOSE = 15 * 60;
+
 /**
  * True on a weekday during the A-share continuous auction (09:30–11:30, 13:00–15:00).
  * Exchange holidays are not known here; callers should also check that the
@@ -94,13 +99,16 @@ export function wallTimeToInstant(wall: WallTime, timeZone: string): Date {
 export function isInTradingHours(now: ChinaTime): boolean {
   if (now.weekday === 0 || now.weekday === 6) return false;
   const { minutes } = now;
-  return (minutes >= 570 && minutes < 690) || (minutes >= 780 && minutes < 900);
+  return (
+    (minutes >= MORNING_OPEN && minutes < MORNING_CLOSE) ||
+    (minutes >= AFTERNOON_OPEN && minutes < AFTERNOON_CLOSE)
+  );
 }
 
 /** Trading minutes elapsed in the session at `minutes` since midnight (0…240). */
 export function tradingMinutesElapsed(minutes: number): number {
-  const morning = Math.min(Math.max(minutes - 570, 0), 120);
-  const afternoon = Math.min(Math.max(minutes - 780, 0), 120);
+  const morning = Math.min(Math.max(minutes - MORNING_OPEN, 0), MORNING_CLOSE - MORNING_OPEN);
+  const afternoon = Math.min(Math.max(minutes - AFTERNOON_OPEN, 0), AFTERNOON_CLOSE - AFTERNOON_OPEN);
   return morning + afternoon;
 }
 

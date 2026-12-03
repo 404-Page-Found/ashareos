@@ -118,6 +118,7 @@
     "preCloseUnsupported": "实时模式只适用于沪深京市场的标的，当前标的按普通模式计算。",
     "provisional": "已使用最新价 {price}（{time}）作为当日临时收盘价；成交量按已交易时长折算为全天估计（×{scale}）。",
     "realtimeInTradingHours": "当前处于交易时段（北京时间）：使用的是盘中最新价，结果随行情更新。",
+    "realtimeInTradingHoursNoQuote": "当前处于交易时段（北京时间），但暂无可用的盘中行情；有可用行情时，结果随行情更新。",
     "realtimeOutOfTradingHours": "当前不在交易时段（北京时间），结果仅供参考：盘中数据不完整，休市后等同于按当日收盘价计算。",
     "preCloseNoQuote": "当前没有可用的盘中最新价，本次按最近一个完整交易日（{date}）的收盘数据计算。"
   },
