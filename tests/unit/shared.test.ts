@@ -76,11 +76,16 @@ describe('mergeLiveBar', () => {
     expect(merged.provisional).toBe(false);
   });
 
-  it('uses a quote from the opening minute without dividing by zero', () => {
+  it('uses a quote from the opening minute unscaled, without dividing by zero', () => {
     const merged = mergeLiveBar(bars, quote('2026-11-27T09:30:20+08:00'), new Date('2026-11-27T09:31:00+08:00'));
     expect(merged.provisional).toBe(true);
-    expect(merged.volumeScale).toBe(240);
-    expect(merged.bars[2]!.volume).toBeCloseTo(700 * 240, 9);
+    expect(merged.volumeScale).toBe(1);
+    expect(merged.bars[2]!.volume).toBe(700);
+  });
+
+  it('keeps historical OHLC when a closing quote lacks open, high and low', () => {
+    const merged = mergeLiveBar(bars, quote('2026-11-26T15:00:03+08:00', { price: 11.9, open: 0, high: 0, low: 0 }), new Date('2026-11-26T15:01:00+08:00'));
+    expect(merged.bars[1]).toMatchObject({ date: '2026-11-26', open: 10, high: 12, low: 10, close: 11.9 });
   });
 
   it('replaces a same-day bar fetched before the close with the closing quote', () => {

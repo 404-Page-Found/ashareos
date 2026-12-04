@@ -189,19 +189,20 @@ export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now
   if (last && daysBetween(last.date, at.date) > MAX_LIVE_GAP_DAYS) return unchanged;
 
   if (at.minutes < MORNING_OPEN) return unchanged;
-  const elapsed = Math.max(tradingMinutesElapsed(at.minutes), 1);
-  const volumeScale = elapsed < SESSION_MINUTES ? SESSION_MINUTES / elapsed : 1;
+  const elapsed = tradingMinutesElapsed(at.minutes);
+  const volumeScale = elapsed > 0 && elapsed < SESSION_MINUTES ? SESSION_MINUTES / elapsed : 1;
 
-  const open = quote.open > 0 ? quote.open : quote.price;
+  const replaced = closing ? bars[bars.length - 1] : undefined;
+  const open = quote.open > 0 ? quote.open : (replaced?.open ?? quote.price);
   const live: Bar = {
     date: at.date,
     open,
-    high: Math.max(quote.high > 0 ? quote.high : quote.price, quote.price, open),
-    low: Math.min(quote.low > 0 ? quote.low : quote.price, quote.price, open),
+    high: Math.max(quote.high > 0 ? quote.high : (replaced?.high ?? quote.price), quote.price, open),
+    low: Math.min(quote.low > 0 ? quote.low : (replaced?.low ?? quote.price), quote.price, open),
     close: quote.price,
     volume: quote.volume * volumeScale,
     amount: quote.amount * volumeScale,
   };
-  const kept = closing ? bars.slice(0, -1) : bars;
+  const kept = replaced ? bars.slice(0, -1) : bars;
   return { bars: [...kept, live], provisional: true, volumeScale };
 }
