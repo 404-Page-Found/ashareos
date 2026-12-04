@@ -91,6 +91,7 @@
     "low": "低",
     "close": "收",
     "volume": "量",
+    "volumeProjected": "量（预估）",
     "empty": "暂无K线数据",
     "ariaLabel": "{name} 最近 {count} 个交易日的K线图"
   },
