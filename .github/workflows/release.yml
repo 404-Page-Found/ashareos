@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.2.0 (stable) or v0.2.0-beta.1 (beta channel) whose version matches package.json.
+# Push a tag like v2026.12.4 (stable) or v2026.12.4-beta.1 (beta channel) whose version matches package.json.
 # Maintainers can also run this workflow manually (Actions > Release > Run workflow) and enter a tag.
 # If the tag does not exist, it is created (and pushed) at the commit of the selected branch once
 # validation passes. If it exists, its commit is released.
