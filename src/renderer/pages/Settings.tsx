@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { t, tDynamic } from '../../shared/i18n';
 import type { ExternalLink } from '../../shared/ipc';
-import { parseHHmm } from '../../shared/preclose';
 import { HORIZON_OPTIONS, MAX_REFRESH_SECONDS, MIN_REFRESH_SECONDS } from '../../shared/settings';
 import type { PreCloseTarget, ProviderId, ThemeSetting, UpdateChannel, UpdateStatus } from '../../shared/types';
 import { api } from '../api';
@@ -19,11 +18,8 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
   const { settings, updateSettings } = ctx;
   const [csvSymbols, setCsvSymbols] = useState<string[]>([]);
   const [csvError, setCsvError] = useState<string | null>(null);
-  // Time and number inputs are edited as drafts and saved only when valid.
-  const [start, setStart] = useState(settings.preClose.start);
-  const [end, setEnd] = useState(settings.preClose.end);
+  // Number inputs are edited as drafts and saved only when valid.
   const [refresh, setRefresh] = useState(String(settings.refreshSeconds));
-  const windowValid = (parseHHmm(start) ?? Infinity) <= (parseHHmm(end) ?? -Infinity);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,14 +46,6 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
     const disabled = settings.disabledProviders.filter((item) => item !== id);
     if (!enabled) disabled.push(id);
     void updateSettings({ disabledProviders: disabled });
-  };
-
-  const saveWindow = (nextStart: string, nextEnd: string) => {
-    setStart(nextStart);
-    setEnd(nextEnd);
-    const from = parseHHmm(nextStart);
-    const to = parseHHmm(nextEnd);
-    if (from !== null && to !== null && from <= to) void updateSettings({ preClose: { start: nextStart, end: nextEnd } });
   };
 
   const saveRefresh = () => {
@@ -165,21 +153,6 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
           />
           <span>{t('settings.preCloseEnable')}</span>
         </label>
-        <div className="field-row">
-          <label className="field inline">
-            <span>{t('settings.preCloseStart')}</span>
-            <input type="time" value={start} aria-invalid={!windowValid} onChange={(event) => saveWindow(event.target.value, end)} />
-          </label>
-          <label className="field inline">
-            <span>{t('settings.preCloseEnd')}</span>
-            <input type="time" value={end} aria-invalid={!windowValid} onChange={(event) => saveWindow(start, event.target.value)} />
-          </label>
-        </div>
-        {!windowValid && (
-          <p className="notice error" role="alert">
-            {t('settings.preCloseInvalid')}
-          </p>
-        )}
         <label className="field inline">
           <span>{t('settings.preCloseTarget')}</span>
           <select

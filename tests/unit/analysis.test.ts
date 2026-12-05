@@ -24,7 +24,7 @@ describe('analyse', () => {
     const result = analyse({ ...base, settings: { ...DEFAULT_SETTINGS, horizon: 10 } });
     expect(result.bars).toEqual(history);
     expect(result.horizon).toBe(10);
-    expect(result.preClose).toMatchObject({ enabled: false, merge: null, inWindow: true });
+    expect(result.preClose).toMatchObject({ enabled: false, merge: null, inTradingHours: true });
     expect(result.prediction).toEqual(predict(history, { horizon: 10, targetKind: 'close', priceLimit: 0.1 }));
   });
 
@@ -55,11 +55,11 @@ describe('analyse', () => {
     expect(range.prediction!.target.high - range.prediction!.target.low).toBeGreaterThan(close.prediction!.target.high - close.prediction!.target.low);
   });
 
-  it('pre-close mode without a quote falls back to completed sessions and reports the window from settings', () => {
-    const settings = { ...DEFAULT_SETTINGS, preClose: { ...DEFAULT_SETTINGS.preClose, enabled: true, start: '14:50', end: '15:00' } };
-    const result = analyse({ ...base, quote: undefined, settings });
+  it('realtime mode without a quote falls back to completed sessions and reports trading hours', () => {
+    const settings = { ...DEFAULT_SETTINGS, preClose: { ...DEFAULT_SETTINGS.preClose, enabled: true } };
+    const result = analyse({ ...base, quote: undefined, now: new Date('2026-11-27T12:00:00+08:00'), settings });
     expect(result.bars).toEqual(history);
-    expect(result.preClose).toMatchObject({ enabled: true, inWindow: false });
+    expect(result.preClose).toMatchObject({ enabled: true, inTradingHours: false });
     expect(result.preClose.merge?.provisional).toBe(false);
   });
 

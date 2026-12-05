@@ -25,12 +25,14 @@ interface Props {
   /** Predicted close range; drawn as a wedge after the last bar. */
   target?: { low: number; mid: number; high: number };
   bars: readonly Bar[];
+  /** Date of a provisional bar whose volume is a full-session estimate. */
+  projectedDate?: string;
   /** Decimals for prices. */
   digits?: number;
 }
 
 /** Candlestick chart with MA5/10/20 and volume, drawn as plain SVG. Red = up, green = down (A-share convention). */
-export function KlineChart({ name, bars, digits = 2, target }: Props) {
+export function KlineChart({ name, bars, digits = 2, target, projectedDate }: Props) {
   const [hover, setHover] = useState<number | null>(null);
 
   const view = useMemo(() => {
@@ -103,7 +105,7 @@ export function KlineChart({ name, bars, digits = 2, target }: Props) {
           {t('chart.close')} <b className={tone}>{fmtFixed(shown.close, digits)}</b>
         </span>
         <span>
-          {t('chart.volume')} <b>{fmtCompact(shown.volume)}</b>
+          {t(shown.date === projectedDate ? 'chart.volumeProjected' : 'chart.volume')} <b>{fmtCompact(shown.volume)}</b>
         </span>
         {mas.map(({ period, values }) => (
           <span key={period} className={`ma ma${period}`}>

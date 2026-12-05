@@ -65,8 +65,14 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
 
       {preActive && analysis && (
         <section className="panel" aria-label={t('dashboard.preCloseToggle')}>
-          <p className={analysis?.preClose.inWindow ? 'notice ok' : 'notice warn'} role="status">
-            {t(analysis?.preClose.inWindow ? 'dashboard.preCloseInWindow' : 'dashboard.preCloseOutOfWindow', { start: pre.start, end: pre.end })}
+          <p className={analysis.preClose.inTradingHours && merge?.provisional ? 'notice ok' : 'notice warn'} role="status">
+            {t(
+              !analysis.preClose.inTradingHours
+                ? 'dashboard.realtimeOutOfTradingHours'
+                : merge?.provisional
+                  ? 'dashboard.realtimeInTradingHours'
+                  : 'dashboard.realtimeInTradingHoursNoQuote',
+            )}
           </p>
           {merge?.provisional && quote && (
             <p className="muted">
@@ -94,7 +100,15 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
         <div className="dash-grid">
           <section className="panel dash-chart" aria-label={t('chart.title', { name: selected?.name ?? '' })}>
             <h2>{selected ? t('chart.title', { name: selected.name }) : t('chart.empty')}</h2>
-            {selected && <KlineChart name={selected.name} bars={bars.result.bars} digits={digits} target={prediction.target} />}
+            {selected && (
+              <KlineChart
+                name={selected.name}
+                bars={analysis.bars}
+                digits={digits}
+                target={prediction.target}
+                projectedDate={merge?.provisional && merge.volumeScale > 1 ? analysis.bars.at(-1)?.date : undefined}
+              />
+            )}
           </section>
           <section className="cards dash-cards" aria-label={t('dashboard.direction')} data-testid="prediction">
             <div className="card">

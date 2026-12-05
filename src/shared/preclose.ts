@@ -1,13 +1,11 @@
 /**
- * Pre-close mode helpers: China-time clock, the pre-close window, and merging
+ * Realtime mode helpers: China-time clock, trading hours, and merging
  * the latest quote into the daily series as a provisional bar.
  */
 import { parseSymbol } from './symbols';
 import type { Market } from './symbols';
 import type { Bar, Quote } from './types';
 
-export const DEFAULT_PRE_CLOSE_START = '14:30';
-export const DEFAULT_PRE_CLOSE_END = '15:00';
 /** Continuous-auction minutes in a full session: 09:30–11:30 and 13:00–15:00. */
 export const SESSION_MINUTES = 240;
 
@@ -88,29 +86,29 @@ export function wallTimeToInstant(wall: WallTime, timeZone: string): Date {
   return new Date(asUtc - offsetAt(first));
 }
 
-/** Parse "HH:mm" into minutes since midnight; null when malformed. */
-export function parseHHmm(value: string): number | null {
-  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-}
+const MORNING_OPEN = 9 * 60 + 30;
+const MORNING_CLOSE = 11 * 60 + 30;
+const AFTERNOON_OPEN = 13 * 60;
+const AFTERNOON_CLOSE = 15 * 60;
 
 /**
- * True on a weekday when China time is within [start, end].
+ * True on a weekday during the A-share continuous auction (09:30–11:30, 13:00–15:00).
  * Exchange holidays are not known here; callers should also check that the
  * quote is dated today (see mergeLiveBar).
  */
-export function isInPreCloseWindow(now: ChinaTime, start: string, end: string): boolean {
-  const from = parseHHmm(start);
-  const to = parseHHmm(end);
-  if (from === null || to === null || from > to) return false;
+export function isInTradingHours(now: ChinaTime): boolean {
   if (now.weekday === 0 || now.weekday === 6) return false;
-  return now.minutes >= from && now.minutes <= to;
+  const { minutes } = now;
+  return (
+    (minutes >= MORNING_OPEN && minutes < MORNING_CLOSE) ||
+    (minutes >= AFTERNOON_OPEN && minutes < AFTERNOON_CLOSE)
+  );
 }
 
 /** Trading minutes elapsed in the session at `minutes` since midnight (0…240). */
 export function tradingMinutesElapsed(minutes: number): number {
-  const morning = Math.min(Math.max(minutes - 570, 0), 120);
-  const afternoon = Math.min(Math.max(minutes - 780, 0), 120);
+  const morning = Math.min(Math.max(minutes - MORNING_OPEN, 0), MORNING_CLOSE - MORNING_OPEN);
+  const afternoon = Math.min(Math.max(minutes - AFTERNOON_OPEN, 0), AFTERNOON_CLOSE - AFTERNOON_OPEN);
   return morning + afternoon;
 }
 
@@ -168,12 +166,14 @@ export interface LiveMerge {
  * Merge the latest quote into daily bars as the current session's bar.
  *
  * Only a quote for today (China time) that is newer than the last bar is used,
- * and it is appended, so completed bars are never replaced. Mid-session volume
- * is scaled to a full-session estimate (× 240 / elapsed minutes) so
- * volume-based indicators stay comparable with completed days. A stale quote,
- * a quote from another day, one not newer than the last bar, one far newer
- * than it (the history is out of date, so a live bar would sit after a gap),
- * or with a non-positive price, leaves the series unchanged.
+ * and it is appended. The exception is a quote at or after the afternoon close
+ * for a last bar dated today: that bar was fetched before the close and is
+ * replaced by the closing quote, so the prediction does not keep a partial
+ * close. Mid-session volume is scaled to a full-session estimate (× 240 /
+ * elapsed minutes) so volume-based indicators stay comparable with completed
+ * days. A stale quote, a quote from another day, one not newer than the last
+ * bar, one far newer than it (the history is out of date, so a live bar would
+ * sit after a gap), or with a non-positive price, leaves the series unchanged.
  */
 export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now: Date): LiveMerge {
   const unchanged: LiveMerge = { bars: bars.slice(), provisional: false, volumeScale: 1 };
@@ -183,22 +183,26 @@ export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now
   const at = toChinaTime(instant);
   if (at.date !== toChinaTime(now).date) return unchanged;
   const last = bars[bars.length - 1];
-  if (last && at.date <= last.date) return unchanged;
+  const closing = last !== undefined && at.date === last.date && at.minutes >= AFTERNOON_CLOSE;
+  if (last && at.date < last.date) return unchanged;
+  if (last && at.date === last.date && !closing) return unchanged;
   if (last && daysBetween(last.date, at.date) > MAX_LIVE_GAP_DAYS) return unchanged;
 
+  if (at.minutes < MORNING_OPEN) return unchanged;
   const elapsed = tradingMinutesElapsed(at.minutes);
-  if (elapsed <= 0) return unchanged;
-  const volumeScale = elapsed < SESSION_MINUTES ? SESSION_MINUTES / elapsed : 1;
+  const volumeScale = elapsed > 0 && elapsed < SESSION_MINUTES ? SESSION_MINUTES / elapsed : 1;
 
-  const open = quote.open > 0 ? quote.open : quote.price;
+  const replaced = closing ? bars[bars.length - 1] : undefined;
+  const open = quote.open > 0 ? quote.open : (replaced?.open ?? quote.price);
   const live: Bar = {
     date: at.date,
     open,
-    high: Math.max(quote.high > 0 ? quote.high : quote.price, quote.price, open),
-    low: Math.min(quote.low > 0 ? quote.low : quote.price, quote.price, open),
+    high: Math.max(quote.high > 0 ? quote.high : (replaced?.high ?? quote.price), quote.price, open),
+    low: Math.min(quote.low > 0 ? quote.low : (replaced?.low ?? quote.price), quote.price, open),
     close: quote.price,
     volume: quote.volume * volumeScale,
     amount: quote.amount * volumeScale,
   };
-  return { bars: [...bars, live], provisional: true, volumeScale };
+  const kept = replaced ? bars.slice(0, -1) : bars;
+  return { bars: [...kept, live], provisional: true, volumeScale };
 }

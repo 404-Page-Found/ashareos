@@ -99,7 +99,7 @@ test('dashboard shows the disclaimer, a prediction, and the pre-close toggle', a
 
   await page.getByTestId('preclose-toggle').check();
   await expect(page.getByText('预测下一交易日', { exact: true })).toBeVisible();
-  await expect(page.getByText(/尾盘时段（14:30–15:00，北京时间）/)).toBeVisible();
+  await expect(page.getByText(/当前(处于|不在)交易时段/)).toBeVisible();
   await page.getByTestId('preclose-toggle').uncheck();
 });
 

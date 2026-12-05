@@ -83,7 +83,7 @@ export interface CsvImportResult {
 
 export type ThemeSetting = 'system' | 'light' | 'dark';
 export type UpdateChannel = 'latest' | 'beta';
-/** What the pre-close prediction range describes for the next session. */
+/** What the realtime prediction range describes for the next session. */
 export type PreCloseTarget = 'nextClose' | 'nextRange';
 
 export interface Settings {
@@ -92,12 +92,9 @@ export interface Settings {
   disabledProviders: ProviderId[];
   /** Prediction horizon in trading days. */
   horizon: number;
+  /** Realtime mode (stored under this key for compatibility with saved settings). */
   preClose: {
     enabled: boolean;
-    /** Window start, HH:mm in China time. */
-    start: string;
-    /** Window end (cutoff), HH:mm in China time. */
-    end: string;
     target: PreCloseTarget;
   };
   theme: ThemeSetting;

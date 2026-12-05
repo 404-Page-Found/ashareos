@@ -82,7 +82,7 @@ export function useBars(symbol: string | null, refreshKey: string): BarsState {
   return { result: current?.result ?? null, error: current?.error ?? null, loading: symbol !== null && current === null };
 }
 
-/** Current time, refreshed often enough to track the pre-close window. */
+/** Current time, refreshed often enough to track the trading-hours status. */
 export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
