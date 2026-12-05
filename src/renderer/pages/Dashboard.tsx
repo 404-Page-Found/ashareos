@@ -106,7 +106,7 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
                 bars={analysis.bars}
                 digits={digits}
                 target={prediction.target}
-                projectedDate={merge?.provisional ? analysis.bars.at(-1)?.date : undefined}
+                projectedDate={merge?.provisional && merge.volumeScale > 1 ? analysis.bars.at(-1)?.date : undefined}
               />
             )}
           </section>
