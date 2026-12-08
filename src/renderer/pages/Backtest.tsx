@@ -179,6 +179,99 @@ export function BacktestPage({ ctx }: { ctx: AppContext }) {
             </table>
           </section>
 
+          <section className="panel" aria-labelledby="by-rule">
+            <h2 id="by-rule">{t('backtest.byRule')}</h2>
+            <table className="plain">
+              <thead>
+                <tr>
+                  <th scope="col">{t('backtest.colRule')}</th>
+                  <th scope="col" className="num">
+                    {t('backtest.colActive')}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('backtest.colIc')}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('backtest.colRate')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.ruleMetrics.perRule.map((rule) => (
+                  <tr key={rule.id}>
+                    <th scope="row">{t(`rule.name.${rule.id}`)}</th>
+                    <td className="num">{rule.active}</td>
+                    <td className="num">{rule.ic === null ? '--' : fmtFixed(rule.ic, 3)}</td>
+                    <td className="num">{pct(rule.hitRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted small">{t('backtest.byRuleHint', { n: report.horizon })}</p>
+          </section>
+
+          <section className="panel" aria-labelledby="score-buckets">
+            <h2 id="score-buckets">{t('backtest.scoreBuckets')}</h2>
+            <table className="plain">
+              <thead>
+                <tr>
+                  <th scope="col">{t('backtest.colRange')}</th>
+                  <th scope="col" className="num">
+                    {t('backtest.colCount')}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('backtest.colAvgReturn')}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('backtest.colUpRate')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.ruleMetrics.scoreBuckets.map((bucket) => (
+                  <tr key={bucket.min}>
+                    <th scope="row">{`${bucket.min} ~ ${bucket.max}`}</th>
+                    <td className="num">{bucket.count}</td>
+                    <td className="num">{bucket.avgReturnPct === null ? '--' : fmtPct(bucket.avgReturnPct)}</td>
+                    <td className="num">{pct(bucket.upRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted small">{t('backtest.scoreBucketsHint', { n: report.horizon })}</p>
+          </section>
+
+          <section className="panel" aria-labelledby="confidence-calibration">
+            <h2 id="confidence-calibration">{t('backtest.confidenceCalibration')}</h2>
+            <table className="plain">
+              <thead>
+                <tr>
+                  <th scope="col">{t('backtest.colBucket')}</th>
+                  <th scope="col" className="num">
+                    {t('backtest.colCount')}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('backtest.colAvgConfidence')}
+                  </th>
+                  <th scope="col" className="num">
+                    {t('backtest.colAccuracy')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.ruleMetrics.confidenceBuckets.map((bucket) => (
+                  <tr key={bucket.min}>
+                    <th scope="row">{`${bucket.min} ~ ${bucket.max}`}</th>
+                    <td className="num">{bucket.count}</td>
+                    <td className="num">{bucket.avgConfidence === null ? '--' : fmtFixed(bucket.avgConfidence, 0)}</td>
+                    <td className="num">{pct(bucket.accuracy)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted small">{t('backtest.confidenceCalibrationHint')}</p>
+          </section>
+
           {report.equity.length > 1 && (
             <section className="panel" aria-labelledby="equity-title">
               <h2 id="equity-title">{t('backtest.equity')}</h2>
