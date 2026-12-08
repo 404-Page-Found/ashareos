@@ -2,6 +2,7 @@
  * Realtime mode helpers: China-time clock, trading hours, and merging
  * the latest quote into the daily series as a provisional bar.
  */
+import { isCnMarketHoliday, isCnTradingDay } from './calendar';
 import { parseSymbol } from './symbols';
 import type { Market } from './symbols';
 import type { Bar, Quote } from './types';
@@ -92,12 +93,14 @@ const AFTERNOON_OPEN = 13 * 60;
 const AFTERNOON_CLOSE = 15 * 60;
 
 /**
- * True on a weekday during the A-share continuous auction (09:30–11:30, 13:00–15:00).
- * Exchange holidays are not known here; callers should also check that the
- * quote is dated today (see mergeLiveBar).
+ * True on an A-share trading day during the continuous auction (09:30–11:30,
+ * 13:00–15:00). Trading days come from the exchange calendar (weekday and not
+ * a published holiday); callers should also check that the quote is dated
+ * today (see mergeLiveBar).
  */
 export function isInTradingHours(now: ChinaTime): boolean {
   if (now.weekday === 0 || now.weekday === 6) return false;
+  if (isCnMarketHoliday(now.date)) return false;
   const { minutes } = now;
   return (
     (minutes >= MORNING_OPEN && minutes < MORNING_CLOSE) ||
@@ -182,6 +185,10 @@ export function mergeLiveBar(bars: readonly Bar[], quote: Quote | undefined, now
   if (Number.isNaN(instant.getTime())) return unchanged;
   const at = toChinaTime(instant);
   if (at.date !== toChinaTime(now).date) return unchanged;
+  // A quote dated on a market holiday is not a live session bar: the
+  // exchanges are closed, so it must not become the provisional prediction
+  // bar (isInTradingHours already gates only the status flag).
+  if (!isCnTradingDay(at.date)) return unchanged;
   const last = bars[bars.length - 1];
   const closing = last !== undefined && at.date === last.date && at.minutes >= AFTERNOON_CLOSE;
   if (last && at.date < last.date) return unchanged;

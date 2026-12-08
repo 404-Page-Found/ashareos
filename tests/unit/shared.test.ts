@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isCnMarketHoliday, isCnTradingDay } from '../../src/shared/calendar';
 import { parseCsvBars } from '../../src/shared/csv';
 import { completedBars, isInTradingHours, liveCutoffDate, mergeLiveBar, toChinaTime, tradingMinutesElapsed, wallTimeToInstant } from '../../src/shared/preclose';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/shared/settings';
@@ -112,6 +113,13 @@ describe('mergeLiveBar', () => {
   it('ignores a Friday quote on Saturday, since it is not today’s session', () => {
     const saturday = new Date('2026-11-28T10:00:00+08:00');
     expect(mergeLiveBar(bars, quote('2026-11-27T14:45:00+08:00'), saturday).bars).toEqual(bars);
+  });
+
+  it('leaves the series unchanged for a quote dated on a market holiday', () => {
+    // 2026-10-01 (Thursday) is a published 国庆节 closure.
+    const holidayNow = new Date('2026-10-01T14:30:00+08:00');
+    expect(isCnTradingDay('2026-10-01')).toBe(false);
+    expect(mergeLiveBar(bars, quote('2026-10-01T14:30:00+08:00'), holidayNow).bars).toEqual(bars);
   });
 
   it('does not append a live bar to history that is long out of date', () => {
@@ -322,5 +330,30 @@ describe('symbols', () => {
     expect(priceLimit('SZ300750')).toBe(0.2);
     expect(priceLimit('SZ000004', '*ST国华')).toBe(0.05);
     expect(priceLimit('SH000300')).toBeNull();
+  });
+});
+
+describe('trading calendar', () => {
+  it('knows the published 2026 exchange holidays', () => {
+    expect(isCnTradingDay('2026-02-17')).toBe(false); // 春节
+    expect(isCnTradingDay('2026-10-01')).toBe(false); // 国庆节
+    expect(isCnTradingDay('2026-05-04')).toBe(false); // 劳动节
+    expect(isCnTradingDay('2026-03-02')).toBe(true); // ordinary Monday
+    expect(isCnTradingDay('2026-03-07')).toBe(false); // Saturday
+    expect(isCnMarketHoliday('2026-02-17')).toBe(true);
+    expect(isCnMarketHoliday('2026-03-02')).toBe(false);
+  });
+
+  it('rejects malformed and normalized dates', () => {
+    expect(isCnTradingDay('not-a-date')).toBe(false);
+    expect(isCnTradingDay('2026-02-30')).toBe(false); // normalizes to March, not a valid input
+    expect(isCnTradingDay('2026-3-2')).toBe(false); // not zero-padded
+  });
+
+  it('keeps the market closed on holidays even inside auction hours', () => {
+    // 2026-10-01 is a Thursday in the National Day closure.
+    const holiday = toChinaTime(new Date('2026-10-01T02:00:00Z'));
+    expect(holiday.weekday).toBe(4);
+    expect(isInTradingHours({ ...holiday, minutes: 600 })).toBe(false);
   });
 });

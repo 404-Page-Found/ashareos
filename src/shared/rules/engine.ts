@@ -28,7 +28,7 @@ export const RANGE_HALF_WIDTH = { close: 0.6, range: 1 } as const;
 export const HIGH_VOLATILITY_ATR_PCT = 4;
 export const LOW_VOLATILITY_ATR_PCT = 1.5;
 
-export type RuleId = 'trend' | 'longTrend' | 'macd' | 'rsi' | 'kdj' | 'boll' | 'volume' | 'obv' | 'atr';
+export type RuleId = 'trend' | 'longTrend' | 'macd' | 'rsi' | 'kdj' | 'boll' | 'volume' | 'obv' | 'moneyFlow' | 'atr';
 export type Direction = 'up' | 'down' | 'neutral';
 /** Market regime the weight set is gated on: trending or choppy. */
 export type Regime = 'trend' | 'chop';
@@ -45,6 +45,7 @@ export const RULE_WEIGHTS: Readonly<Record<RuleId, number>> = {
   boll: 10,
   volume: 10,
   obv: 10,
+  moneyFlow: 10,
   atr: 0,
 };
 
@@ -65,6 +66,7 @@ export const RULE_WEIGHTS_CHOP: Readonly<Record<RuleId, number>> = {
   boll: 15,
   volume: 10,
   obv: 10,
+  moneyFlow: 10,
   atr: 0,
 };
 
@@ -248,16 +250,80 @@ const rules: Record<RuleId, RuleFn> = {
   },
 
   volume(bars, ind, i) {
-    const ratio = at(ind.volRatio, i);
+    // Turnover rate (换手率) is the cleaner activity measure: it normalises
+    // by the float, so it is comparable across symbols and unaffected by
+    // share-count changes. It is only used when the five immediately
+    // preceding sessions all have turnover data; otherwise the raw volume
+    // ratio takes over, so the comparison window is always complete.
+    const turnover = bars[i]!.turnover;
+    let ratio: number;
+    let turnoverBasis = false;
+    if (turnover !== undefined && Number.isFinite(turnover)) {
+      let sum = 0;
+      let complete = true;
+      for (let p = i - 1; p >= i - 5; p--) {
+        const prevTurnover = bars[p]?.turnover;
+        if (prevTurnover === undefined || !Number.isFinite(prevTurnover)) {
+          complete = false;
+          break;
+        }
+        sum += prevTurnover;
+      }
+      if (complete && sum > 0) {
+        ratio = turnover / (sum / 5);
+        turnoverBasis = true;
+      } else {
+        ratio = at(ind.volRatio, i);
+      }
+    } else {
+      ratio = at(ind.volRatio, i);
+    }
+    if (!turnoverBasis && anyNaN(ratio)) return insufficient();
     const prev = bars[i - 1];
-    if (anyNaN(ratio) || !prev) return insufficient();
+    if (!prev) return insufficient();
     const change = bars[i]!.close - prev.close;
     const params = { ratio };
+    if (turnoverBasis) {
+      if (ratio >= 1.5 && change > 0) return result(1, 'volume.turnoverSurgeUp', params);
+      if (ratio >= 1.5 && change < 0) return result(-1, 'volume.turnoverSurgeDown', params);
+      if (ratio <= 0.6 && change > 0) return result(-0.2, 'volume.turnoverShrinkUp', params);
+      if (ratio <= 0.6 && change < 0) return result(0.2, 'volume.turnoverShrinkDown', params);
+      return result(0, 'volume.turnoverNormal', params);
+    }
     if (ratio >= 1.5 && change > 0) return result(1, 'volume.surgeUp', params);
     if (ratio >= 1.5 && change < 0) return result(-1, 'volume.surgeDown', params);
     if (ratio <= 0.6 && change > 0) return result(-0.2, 'volume.shrinkUp', params);
     if (ratio <= 0.6 && change < 0) return result(0.2, 'volume.shrinkDown', params);
     return result(0, 'volume.normal', params);
+  },
+
+  /**
+   * Main-force money flow (主力资金): cumulative net inflow over the last 5
+   * sessions relative to traded amount. Scores the direction of big money,
+   * which a 5-day move is mostly driven by. Needs the source to provide
+   * mainNetInflow (Eastmoney does; Tencent and CSV do not).
+   */
+  moneyFlow(bars, _ind, i) {
+    // Require the full five-session window: a partial window would be scored
+    // as if it were a complete five-session signal.
+    let flow = 0;
+    let amount = 0;
+    for (let p = i; p > i - 5; p--) {
+      const inflow = bars[p]?.mainNetInflow;
+      const traded = bars[p]?.amount;
+      if (inflow === undefined || !Number.isFinite(inflow) || traded === undefined || !(traded > 0)) {
+        return insufficient();
+      }
+      flow += inflow;
+      amount += traded;
+    }
+    const pct = (flow / amount) * 100;
+    const params = { pct: Math.abs(pct), days: 5 };
+    if (pct >= 5) return result(1, 'moneyFlow.strongInflow', params);
+    if (pct >= 2) return result(0.5, 'moneyFlow.inflow', params);
+    if (pct <= -5) return result(-1, 'moneyFlow.strongOutflow', params);
+    if (pct <= -2) return result(-0.5, 'moneyFlow.outflow', params);
+    return result(0, 'moneyFlow.flat', params);
   },
 
   obv(_bars, ind, i) {
@@ -321,10 +387,13 @@ export function evaluateAt(
   let weighted = 0;
   let totalWeight = 0;
   for (const rule of fired) {
+    // A rule without its input data (reason 'insufficient') does not
+    // participate: its zero score must not dilute the weighted average.
+    if (rule.reason === 'insufficient') continue;
     weighted += rule.weight * rule.score;
     totalWeight += rule.weight;
   }
-  const score = (weighted / totalWeight) * 100;
+  const score = totalWeight > 0 ? (weighted / totalWeight) * 100 : 0;
   const directionThreshold = regime === 'trend' ? DIRECTION_THRESHOLD : CHOP_DIRECTION_THRESHOLD;
   const direction: Direction = score >= directionThreshold ? 'up' : score <= -directionThreshold ? 'down' : 'neutral';
 

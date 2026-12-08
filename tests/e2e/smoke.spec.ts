@@ -115,8 +115,10 @@ test('search explains what is covered when nothing matches', async () => {
 test('indicator details explain every rule', async () => {
   await page.getByTestId('nav-indicators').click();
   const rows = page.getByTestId('rules-table').locator('tbody tr');
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(10);
   await expect(rows.first()).toContainText('均线趋势');
+  await expect(rows.last()).toContainText('ATR');
+  await expect(page.getByTestId('rules-table')).toContainText('主力资金流');
 });
 
 test('backtest reports hit rate, error and drawdown', async () => {

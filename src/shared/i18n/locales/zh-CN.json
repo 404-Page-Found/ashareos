@@ -170,9 +170,10 @@
       "rsi": "RSI",
       "kdj": "KDJ",
       "boll": "布林带",
-      "volume": "量比",
+      "volume": "量比/换手",
       "obv": "OBV 能量潮",
-      "atr": "ATR 波动率"
+      "atr": "ATR 波动率",
+      "moneyFlow": "主力资金流"
     },
     "reason": {
       "insufficient": "历史数据不足，该规则未参与计算。",
@@ -229,7 +230,12 @@
         "surgeDown": "量比 {ratio} ≥ 1.5 且当日下跌，放量下跌。",
         "shrinkUp": "量比 {ratio} ≤ 0.6 且当日上涨，缩量上涨，动能不足。",
         "shrinkDown": "量比 {ratio} ≤ 0.6 且当日下跌，缩量下跌，抛压有限。",
-        "normal": "量比 {ratio}，成交量无明显异常。"
+        "normal": "量比 {ratio}，成交量无明显异常。",
+        "turnoverSurgeUp": "换手率比 {ratio} ≥ 1.5 且当日上涨，放量上涨。",
+        "turnoverSurgeDown": "换手率比 {ratio} ≥ 1.5 且当日下跌，放量下跌。",
+        "turnoverShrinkUp": "换手率比 {ratio} ≤ 0.6 且当日上涨，缩量上涨，动能不足。",
+        "turnoverShrinkDown": "换手率比 {ratio} ≤ 0.6 且当日下跌，缩量下跌，抛压有限。",
+        "turnoverNormal": "换手率比 {ratio}，成交无明显异常。"
       },
       "obv": {
         "rising": "OBV {obv} 高于其 20 日均值 {obvMa20} 且较 5 日前上升，资金流入。",
@@ -240,6 +246,13 @@
         "high": "ATR 为收盘价的 {atrPct}%（高于 4%），波动剧烈：目标区间放宽，置信度下调。",
         "low": "ATR 为收盘价的 {atrPct}%（低于 1.5%），波动较小：目标区间较窄。",
         "normal": "ATR 为收盘价的 {atrPct}%，波动正常。该规则不影响方向。"
+      },
+      "moneyFlow": {
+        "strongInflow": "近 {days} 日主力净流入占成交额 {pct}%，大资金明显流入。",
+        "inflow": "近 {days} 日主力净流入占成交额 {pct}%，大资金小幅流入。",
+        "strongOutflow": "近 {days} 日主力净流出占成交额 {pct}%，大资金明显流出。",
+        "outflow": "近 {days} 日主力净流出占成交额 {pct}%，大资金小幅流出。",
+        "flat": "近 {days} 日主力资金净流量占成交额 {pct}%，方向不明显。"
       }
     }
   },

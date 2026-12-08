@@ -15,6 +15,7 @@ import type { DataProvider, HttpClient } from './types';
 
 const QUOTE_URL = 'https://push2.eastmoney.com/api/qt/ulist.np/get';
 const KLINE_URL = 'https://push2his.eastmoney.com/api/qt/stock/kline/get';
+const FLOW_URL = 'https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get';
 const SEARCH_URL = 'https://searchapi.eastmoney.com/api/suggest/get';
 const QUOTE_FIELDS = 'f2,f3,f4,f5,f6,f12,f13,f14,f15,f16,f17,f18,f124';
 
@@ -108,7 +109,7 @@ export function parseEastmoneyQuotes(text: string, symbols: string[]): Quote[] {
   return quotes;
 }
 
-/** Each kline row is "date,open,close,high,low,volume,amount". */
+/** Each kline row is "date,open,close,high,low,volume,amount,amplitude,changePct,change,turnover%". */
 export function parseEastmoneyBars(text: string): Bar[] {
   const body = parseJson(text);
   const data = isRecord(body) ? body.data : null;
@@ -117,11 +118,40 @@ export function parseEastmoneyBars(text: string): Bar[] {
   const bars: Bar[] = [];
   for (const row of klines) {
     if (typeof row !== 'string') continue;
-    const [date, open, close, high, low, volume, amount] = row.split(',');
+    const [date, open, close, high, low, volume, amount, , , , turnover] = row.split(',');
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !(finite(open) > 0 && finite(high) > 0 && finite(low) > 0 && finite(close) > 0)) continue;
-    bars.push({ date, open: finite(open), high: finite(high), low: finite(low), close: finite(close), volume: finite(volume), amount: finite(amount) });
+    const bar: Bar = { date, open: finite(open), high: finite(high), low: finite(low), close: finite(close), volume: finite(volume), amount: finite(amount) };
+    if (turnover !== undefined && turnover !== '' && Number.isFinite(Number(turnover))) bar.turnover = finite(turnover);
+    bars.push(bar);
   }
   return bars;
+}
+
+/**
+ * Each fflow daykline row is
+ * "date,main net inflow,small net,medium net,large net,super-large net,…".
+ * Only the main-force net inflow (主力净流入) is kept, in yuan.
+ */
+export function parseEastmoneyFlow(text: string): Map<string, number> {
+  const body = parseJson(text);
+  const data = isRecord(body) ? body.data : null;
+  const klines = isRecord(data) ? data.klines : null;
+  if (!Array.isArray(klines)) throw new ProviderError('empty', 'no capital flow data');
+  const flow = new Map<string, number>();
+  for (const row of klines) {
+    if (typeof row !== 'string') continue;
+    const [date, main] = row.split(',');
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || main === undefined || main === '') continue;
+    const value = Number(main);
+    if (Number.isFinite(value)) flow.set(date, value);
+  }
+  return flow;
+}
+
+/** Capital-flow history is published for stocks and funds, not for indices. */
+function flowSupported(symbol: string): boolean {
+  const kind = kindOf(symbol);
+  return kind === 'stock' || kind === 'fund';
 }
 
 /** Suggest results carry the quote id of each match in `QuoteID`. */
@@ -155,8 +185,26 @@ export function createEastmoneyProvider(http: HttpClient, limiter: RateLimiter):
       const secId = toSecId(symbol);
       if (!secId) throw unsupported();
       // fqt=1: forward-adjusted (前复权) prices; klt=101: daily.
-      const url = `${KLINE_URL}?secid=${encodeURIComponent(secId)}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&klt=101&fqt=1&end=20500101&lmt=${limit}`;
-      return parseEastmoneyBars(await limiter.schedule(() => http.getText(url)));
+      // f58–f61 add amplitude, change, changePct and the daily turnover rate (换手率).
+      const url = `${KLINE_URL}?secid=${encodeURIComponent(secId)}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt=101&fqt=1&end=20500101&lmt=${limit}`;
+      const barsPromise = limiter.schedule(() => http.getText(url));
+      if (!flowSupported(symbol)) return parseEastmoneyBars(await barsPromise);
+      // Capital flow is best-effort and fetched in parallel, so a slow or
+      // failing flow endpoint does not delay the ordinary bars.
+      const flowUrl = `${FLOW_URL}?secid=${encodeURIComponent(secId)}&fields1=f1,f2,f3,f7&fields2=f51,f52&klt=101&lmt=${limit}`;
+      const flowPromise = limiter
+        .schedule(() => http.getText(flowUrl))
+        .then(parseEastmoneyFlow)
+        .catch(() => null);
+      const bars = parseEastmoneyBars(await barsPromise);
+      const flow = await flowPromise;
+      if (flow) {
+        for (const bar of bars) {
+          const inflow = flow.get(bar.date);
+          if (inflow !== undefined) bar.mainNetInflow = inflow;
+        }
+      }
+      return bars;
     },
     async search(query) {
       const url = `${SEARCH_URL}?input=${encodeURIComponent(query)}&type=14&count=10`;
