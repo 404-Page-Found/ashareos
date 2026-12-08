@@ -187,18 +187,22 @@ export function createEastmoneyProvider(http: HttpClient, limiter: RateLimiter):
       // fqt=1: forward-adjusted (前复权) prices; klt=101: daily.
       // f58–f61 add amplitude, change, changePct and the daily turnover rate (换手率).
       const url = `${KLINE_URL}?secid=${encodeURIComponent(secId)}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt=101&fqt=1&end=20500101&lmt=${limit}`;
-      const bars = parseEastmoneyBars(await limiter.schedule(() => http.getText(url)));
-      if (!flowSupported(symbol)) return bars;
-      // Capital flow is best-effort: bars stay usable when the endpoint fails.
-      try {
-        const flowUrl = `${FLOW_URL}?secid=${encodeURIComponent(secId)}&fields1=f1,f2,f3,f7&fields2=f51,f52&klt=101&lmt=${limit}`;
-        const flow = parseEastmoneyFlow(await limiter.schedule(() => http.getText(flowUrl)));
+      const barsPromise = limiter.schedule(() => http.getText(url));
+      if (!flowSupported(symbol)) return parseEastmoneyBars(await barsPromise);
+      // Capital flow is best-effort and fetched in parallel, so a slow or
+      // failing flow endpoint does not delay the ordinary bars.
+      const flowUrl = `${FLOW_URL}?secid=${encodeURIComponent(secId)}&fields1=f1,f2,f3,f7&fields2=f51,f52&klt=101&lmt=${limit}`;
+      const flowPromise = limiter
+        .schedule(() => http.getText(flowUrl))
+        .then(parseEastmoneyFlow)
+        .catch(() => null);
+      const bars = parseEastmoneyBars(await barsPromise);
+      const flow = await flowPromise;
+      if (flow) {
         for (const bar of bars) {
           const inflow = flow.get(bar.date);
           if (inflow !== undefined) bar.mainNetInflow = inflow;
         }
-      } catch {
-        // Flow data is optional; ignore failures.
       }
       return bars;
     },

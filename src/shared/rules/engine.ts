@@ -252,28 +252,33 @@ const rules: Record<RuleId, RuleFn> = {
   volume(bars, ind, i) {
     // Turnover rate (换手率) is the cleaner activity measure: it normalises
     // by the float, so it is comparable across symbols and unaffected by
-    // share-count changes. Fall back to the raw volume ratio when the source
-    // does not provide turnover.
+    // share-count changes. It is only used when the five immediately
+    // preceding sessions all have turnover data; otherwise the raw volume
+    // ratio takes over, so the comparison window is always complete.
     const turnover = bars[i]!.turnover;
     let ratio: number;
     let turnoverBasis = false;
     if (turnover !== undefined && Number.isFinite(turnover)) {
       let sum = 0;
-      let n = 0;
-      for (let p = i - 1; p >= 0 && n < 5; p--) {
-        const prevTurnover = bars[p]!.turnover;
-        if (prevTurnover !== undefined && Number.isFinite(prevTurnover)) {
-          sum += prevTurnover;
-          n++;
+      let complete = true;
+      for (let p = i - 1; p >= i - 5; p--) {
+        const prevTurnover = bars[p]?.turnover;
+        if (prevTurnover === undefined || !Number.isFinite(prevTurnover)) {
+          complete = false;
+          break;
         }
+        sum += prevTurnover;
       }
-      if (n === 0 || sum <= 0) return insufficient();
-      ratio = turnover / (sum / n);
-      turnoverBasis = true;
+      if (complete && sum > 0) {
+        ratio = turnover / (sum / 5);
+        turnoverBasis = true;
+      } else {
+        ratio = at(ind.volRatio, i);
+      }
     } else {
       ratio = at(ind.volRatio, i);
-      if (anyNaN(ratio)) return insufficient();
     }
+    if (!turnoverBasis && anyNaN(ratio)) return insufficient();
     const prev = bars[i - 1];
     if (!prev) return insufficient();
     const change = bars[i]!.close - prev.close;
@@ -299,19 +304,21 @@ const rules: Record<RuleId, RuleFn> = {
    * mainNetInflow (Eastmoney does; Tencent and CSV do not).
    */
   moneyFlow(bars, _ind, i) {
+    // Require the full five-session window: a partial window would be scored
+    // as if it were a complete five-session signal.
     let flow = 0;
     let amount = 0;
-    let n = 0;
-    for (let p = i; p >= 0 && n < 5; p--) {
-      const inflow = bars[p]!.mainNetInflow;
-      if (inflow === undefined || !Number.isFinite(inflow)) continue;
+    for (let p = i; p > i - 5; p--) {
+      const inflow = bars[p]?.mainNetInflow;
+      const traded = bars[p]?.amount;
+      if (inflow === undefined || !Number.isFinite(inflow) || traded === undefined || !(traded > 0)) {
+        return insufficient();
+      }
       flow += inflow;
-      amount += bars[p]!.amount ?? 0;
-      n++;
+      amount += traded;
     }
-    if (n < 3 || amount <= 0) return insufficient();
     const pct = (flow / amount) * 100;
-    const params = { pct: Math.abs(pct), days: n };
+    const params = { pct: Math.abs(pct), days: 5 };
     if (pct >= 5) return result(1, 'moneyFlow.strongInflow', params);
     if (pct >= 2) return result(0.5, 'moneyFlow.inflow', params);
     if (pct <= -5) return result(-1, 'moneyFlow.strongOutflow', params);
@@ -380,10 +387,13 @@ export function evaluateAt(
   let weighted = 0;
   let totalWeight = 0;
   for (const rule of fired) {
+    // A rule without its input data (reason 'insufficient') does not
+    // participate: its zero score must not dilute the weighted average.
+    if (rule.reason === 'insufficient') continue;
     weighted += rule.weight * rule.score;
     totalWeight += rule.weight;
   }
-  const score = (weighted / totalWeight) * 100;
+  const score = totalWeight > 0 ? (weighted / totalWeight) * 100 : 0;
   const directionThreshold = regime === 'trend' ? DIRECTION_THRESHOLD : CHOP_DIRECTION_THRESHOLD;
   const direction: Direction = score >= directionThreshold ? 'up' : score <= -directionThreshold ? 'down' : 'neutral';
 

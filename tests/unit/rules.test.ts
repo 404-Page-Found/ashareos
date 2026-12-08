@@ -77,12 +77,16 @@ describe('predict', () => {
     }
   });
 
-  it('score is the weighted average of rule scores', () => {
+  it('score is the weighted average of rule scores, excluding rules without data', () => {
     const p = must(predict(makeBars(150, { noise: 0.05, seed: 9 }), { horizon: 5 }));
-    const total = p.rules.reduce((sum, r) => sum + r.weight, 0);
-    const weighted = p.rules.reduce((sum, r) => sum + r.weight * r.score, 0);
+    // moneyFlow has no flow data on synthetic bars and must not dilute the score.
+    expect(rule(p, 'moneyFlow').reason).toBe('insufficient');
+    const participating = p.rules.filter((r) => r.reason !== 'insufficient');
+    const total = participating.reduce((sum, r) => sum + r.weight, 0);
+    const weighted = participating.reduce((sum, r) => sum + r.weight * r.score, 0);
     expect(p.score).toBeCloseTo((weighted / total) * 100, 10);
   });
+
 });
 
 describe('individual rules', () => {
@@ -219,9 +223,11 @@ describe('money flow and turnover', () => {
     expect(rule(out, 'moneyFlow')).toMatchObject({ score: -1, reason: 'moneyFlow.strongOutflow' });
   });
 
-  it('is insufficient without provider flow data', () => {
+  it('is insufficient without provider flow data or with a partial window', () => {
     const p = must(predict(makeBars(120, { noise: 0.02, seed: 2 }), { horizon: 5 }));
     expect(rule(p, 'moneyFlow').reason).toBe('insufficient');
+    const partial = must(predict(flowBars([0, 0, 3e7, 3e7, 3e7]).map((b, i) => (i === 117 || i === 118 ? { ...b, mainNetInflow: undefined } : b)), { horizon: 5 }));
+    expect(rule(partial, 'moneyFlow').reason).toBe('insufficient');
   });
 
   it('prefers the turnover ratio over the raw volume ratio when turnover exists', () => {
@@ -235,5 +241,14 @@ describe('money flow and turnover', () => {
       expect(rule(p, 'volume').reason).toBe('volume.turnoverSurgeDown');
     }
     expect(rule(p, 'volume').params.ratio).toBeCloseTo(3, 5);
+  });
+
+  it('falls back to the volume ratio when the five-session turnover window is incomplete', () => {
+    const base = makeBars(120, { noise: 0.01, seed: 4 });
+    // The bar three sessions back lacks turnover, so the turnover window is incomplete.
+    const bars = base.map((bar, i) => (i === 116 ? bar : { ...bar, turnover: i === 119 ? 9 : 3 }));
+    const p = must(predict(bars, { horizon: 5 }));
+    expect(rule(p, 'volume').reason).toMatch(/^volume\.(surgeUp|surgeDown|shrinkUp|shrinkDown|normal)$/);
+    expect(rule(p, 'volume').reason.startsWith('volume.turnover')).toBe(false);
   });
 });
