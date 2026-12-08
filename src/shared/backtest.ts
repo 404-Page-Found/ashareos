@@ -6,8 +6,10 @@
  * Indicators are causal, so computing them once over the full series does not
  * leak future data.
  */
-import { MIN_BARS, computeIndicators, evaluateAt } from './rules/engine';
-import type { Direction, PredictOptions } from './rules/engine';
+import { MIN_BARS, RULE_WEIGHTS, computeIndicators, evaluateAt } from './rules/engine';
+import type { Direction, PredictOptions, RuleId } from './rules/engine';
+import { computeRuleMetrics } from './ruleMetrics';
+import type { RuleMetrics, RuleSample } from './ruleMetrics';
 import { isAShare, kindOf } from './symbols';
 import type { Bar } from './types';
 
@@ -37,6 +39,8 @@ export interface BacktestReport {
   maxDrawdownPct: number;
   /** Mark-to-market equity, one point per bar from the first scored bar, starting at 1. */
   equity: { date: string; value: number }[];
+  /** Per-rule measurements over the scored bars: IC, hit rate, score buckets, confidence calibration. */
+  ruleMetrics: RuleMetrics;
 }
 
 export interface TradingCosts {
@@ -113,6 +117,8 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
   let from: string | null = null;
   let to: string | null = null;
   const start = MIN_BARS - 1;
+  const ruleIds = Object.keys(RULE_WEIGHTS) as RuleId[];
+  const ruleSamples: RuleSample[] = [];
 
   for (let i = start; i + horizon < bars.length; i++) {
     const prediction = evaluateAt(bars, ind, i, options);
@@ -129,6 +135,14 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
     if (SIGN[prediction.direction] * actualReturn > 0) bucket.hits++;
     errorSum += Math.abs(prediction.target.mid - future.close) / future.close;
     if (future.close >= prediction.target.low && future.close <= prediction.target.high) covered++;
+    ruleSamples.push({
+      date: bars[i]!.date,
+      rules: Object.fromEntries(prediction.rules.map((rule) => [rule.id, rule.score])) as Record<RuleId, number>,
+      score: prediction.score,
+      direction: prediction.direction,
+      confidence: prediction.confidence.value,
+      actualReturn,
+    });
   }
 
   const equity: { date: string; value: number }[] = [];
@@ -196,5 +210,6 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
     excessReturnPts: buyHoldReturnPct === null ? null : strategyReturnPct - buyHoldReturnPct,
     maxDrawdownPct: maxDrawdown(marks) * 100,
     equity,
+    ruleMetrics: computeRuleMetrics(ruleSamples, ruleIds),
   };
 }
