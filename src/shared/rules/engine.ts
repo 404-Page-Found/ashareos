@@ -7,14 +7,20 @@
  * and a target price range are derived. There is no randomness and no fitted
  * model: the same bars always give the same output.
  */
-import { atr, boll, kdj, macd, obv, rsi, sma, volumeRatio } from '../indicators';
-import type { BollSeries, KdjSeries, MacdSeries } from '../indicators';
+import { adx, atr, boll, kdj, macd, obv, rsi, sma, volumeRatio } from '../indicators';
+import type { AdxSeries, BollSeries, KdjSeries, MacdSeries } from '../indicators';
 import type { Bar } from '../types';
 
 /** Bars required before every indicator used by the rules is defined (MA60). */
 export const MIN_BARS = 60;
 /** |score| at or above this value yields an up/down call; below it is neutral. */
 export const DIRECTION_THRESHOLD = 20;
+/** Higher bar for up/down calls in a choppy (low-ADX) regime, where signals are noisier. */
+export const CHOP_DIRECTION_THRESHOLD = 30;
+/** ADX at or above this value enters the trend regime… */
+export const TREND_ADX_ENTER = 25;
+/** …and below this value leaves it; between the two the previous regime persists. */
+export const TREND_ADX_EXIT = 20;
 /** Share of the expected move (ATR × √horizon) that a full ±100 score shifts the target centre by. */
 export const DRIFT_FACTOR = 0.5;
 /** Half-width of the target range as a multiple of ATR × √horizon. */
@@ -24,6 +30,8 @@ export const LOW_VOLATILITY_ATR_PCT = 1.5;
 
 export type RuleId = 'trend' | 'longTrend' | 'macd' | 'rsi' | 'kdj' | 'boll' | 'volume' | 'obv' | 'atr';
 export type Direction = 'up' | 'down' | 'neutral';
+/** Market regime the weight set is gated on: trending or choppy. */
+export type Regime = 'trend' | 'chop';
 export type ConfidenceLevel = 'low' | 'medium' | 'high';
 /** `close`: range for the closing price; `range`: expected low–high span. */
 export type TargetKind = keyof typeof RANGE_HALF_WIDTH;
@@ -40,6 +48,31 @@ export const RULE_WEIGHTS: Readonly<Record<RuleId, number>> = {
   atr: 0,
 };
 
+/** Trend regime: momentum rules (MA alignment, MACD, long trend) carry the score. */
+export const RULE_WEIGHTS_TREND: Readonly<Record<RuleId, number>> = RULE_WEIGHTS;
+
+/**
+ * Chop regime: mean-reversion rules (RSI, KDJ, Bollinger) carry the score and
+ * momentum rules are cut back, since trend-following signals whipsaw in a
+ * sideways market.
+ */
+export const RULE_WEIGHTS_CHOP: Readonly<Record<RuleId, number>> = {
+  trend: 5,
+  longTrend: 5,
+  macd: 5,
+  rsi: 20,
+  kdj: 20,
+  boll: 15,
+  volume: 10,
+  obv: 10,
+  atr: 0,
+};
+
+export const REGIME_WEIGHTS: Readonly<Record<Regime, Readonly<Record<RuleId, number>>>> = {
+  trend: RULE_WEIGHTS_TREND,
+  chop: RULE_WEIGHTS_CHOP,
+};
+
 export interface IndicatorSet {
   ma5: number[];
   ma10: number[];
@@ -53,6 +86,7 @@ export interface IndicatorSet {
   volRatio: number[];
   obv: number[];
   obvMa20: number[];
+  adx: AdxSeries;
 }
 
 export interface RuleResult {
@@ -81,6 +115,10 @@ export interface Prediction {
   /** -100 … 100. */
   score: number;
   direction: Direction;
+  /** Regime the weight set and direction threshold were gated on. */
+  regime: Regime;
+  /** |score| needed for an up/down call under the active regime. */
+  directionThreshold: number;
   confidence: { level: ConfidenceLevel; value: number };
   target: { kind: TargetKind; low: number; mid: number; high: number };
   atrPct: number;
@@ -106,6 +144,7 @@ export function computeIndicators(bars: readonly Bar[]): IndicatorSet {
     ),
     obv: obvSeries,
     obvMa20: sma(obvSeries, 20),
+    adx: adx(bars),
   };
 }
 
@@ -246,6 +285,22 @@ const RULE_ORDER = Object.keys(RULE_WEIGHTS) as RuleId[];
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
+ * Regime at bar `i` with hysteresis: trend once ADX reaches TREND_ADX_ENTER,
+ * chop once it falls below TREND_ADX_EXIT, unchanged between the two. Before
+ * ADX is defined the market is treated as choppy (the conservative regime:
+ * higher direction threshold).
+ */
+export function regimeAt(ind: IndicatorSet, i: number): Regime {
+  for (let p = Math.min(i, ind.adx.adx.length - 1); p >= 0; p--) {
+    const value = ind.adx.adx[p]!;
+    if (!Number.isFinite(value)) continue;
+    if (value >= TREND_ADX_ENTER) return 'trend';
+    if (value < TREND_ADX_EXIT) return 'chop';
+  }
+  return 'chop';
+}
+
+/**
  * Evaluate all rules at bar `i` using precomputed indicators.
  * Returns null when there is not enough history.
  */
@@ -259,7 +314,9 @@ export function evaluateAt(
   if (!bar || i < MIN_BARS - 1) return null;
   if (!Number.isInteger(options.horizon) || options.horizon < 1) throw new RangeError('horizon must be a positive integer');
 
-  const fired: RuleResult[] = RULE_ORDER.map((id) => ({ id, weight: RULE_WEIGHTS[id], ...rules[id](bars, ind, i) }));
+  const regime = regimeAt(ind, i);
+  const weights = REGIME_WEIGHTS[regime];
+  const fired: RuleResult[] = RULE_ORDER.map((id) => ({ id, weight: weights[id], ...rules[id](bars, ind, i) }));
 
   let weighted = 0;
   let totalWeight = 0;
@@ -268,7 +325,8 @@ export function evaluateAt(
     totalWeight += rule.weight;
   }
   const score = (weighted / totalWeight) * 100;
-  const direction: Direction = score >= DIRECTION_THRESHOLD ? 'up' : score <= -DIRECTION_THRESHOLD ? 'down' : 'neutral';
+  const directionThreshold = regime === 'trend' ? DIRECTION_THRESHOLD : CHOP_DIRECTION_THRESHOLD;
+  const direction: Direction = score >= directionThreshold ? 'up' : score <= -directionThreshold ? 'down' : 'neutral';
 
   const atrValue = at(ind.atr14, i);
   const atrPct = (atrValue / bar.close) * 100;
@@ -302,6 +360,8 @@ export function evaluateAt(
     basePrice: bar.close,
     score,
     direction,
+    regime,
+    directionThreshold,
     confidence: { level, value: confidenceValue },
     target: { kind, low, mid, high },
     atrPct,

@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHOP_DIRECTION_THRESHOLD,
   DIRECTION_THRESHOLD,
   MIN_BARS,
   RULE_WEIGHTS,
+  RULE_WEIGHTS_CHOP,
+  RULE_WEIGHTS_TREND,
   computeIndicators,
   evaluateAt,
   predict,
+  regimeAt,
 } from '../../src/shared/rules/engine';
-import type { Prediction, RuleId } from '../../src/shared/rules/engine';
+import type { IndicatorSet, Prediction, RuleId } from '../../src/shared/rules/engine';
 import type { Bar } from '../../src/shared/types';
 import { makeBars } from './helpers';
 
@@ -150,5 +154,49 @@ describe('evaluateAt', () => {
     for (const i of [MIN_BARS - 1, 90, 130, 159]) {
       expect(evaluateAt(bars, ind, i, { horizon: 5 })).toEqual(predict(bars.slice(0, i + 1), { horizon: 5 }));
     }
+  });
+});
+
+describe('regime gate', () => {
+  it('applies trend weights and the standard threshold in a trending market', () => {
+    const p = must(predict(makeBars(120, { drift: 0.004, noise: 0.004, seed: 5 }), { horizon: 5 }));
+    expect(p.regime).toBe('trend');
+    expect(p.directionThreshold).toBe(DIRECTION_THRESHOLD);
+    expect(rule(p, 'trend').weight).toBe(RULE_WEIGHTS_TREND.trend);
+    expect(rule(p, 'rsi').weight).toBe(RULE_WEIGHTS_TREND.rsi);
+  });
+
+  it('applies reversal weights and the higher threshold in a choppy market', () => {
+    // Alternating closes around 100 with constant high/low: no directional
+    // movement, so ADX stays at zero and the market is choppy.
+    const bars: Bar[] = Array.from({ length: 120 }, (_, i) => ({
+      date: new Date(Date.UTC(2024, 0, 1) + i * 86_400_000).toISOString().slice(0, 10),
+      open: 100,
+      high: 100.3,
+      low: 99.7,
+      close: 100 + (i % 2 === 0 ? 0.2 : -0.2),
+      volume: 1000,
+    }));
+    const p = must(predict(bars, { horizon: 5 }));
+    expect(p.regime).toBe('chop');
+    expect(p.directionThreshold).toBe(CHOP_DIRECTION_THRESHOLD);
+    expect(rule(p, 'rsi').weight).toBe(RULE_WEIGHTS_CHOP.rsi);
+    expect(rule(p, 'macd').weight).toBe(RULE_WEIGHTS_CHOP.macd);
+    // Reversal rules outrank momentum rules in the chop set.
+    expect(RULE_WEIGHTS_CHOP.rsi).toBeGreaterThan(RULE_WEIGHTS_CHOP.macd);
+    expect(RULE_WEIGHTS_TREND.macd).toBeGreaterThan(RULE_WEIGHTS_TREND.rsi);
+  });
+
+  it('keeps the regime in the dead zone between the ADX enter and exit levels', () => {
+    const withAdx = (values: number[]): IndicatorSet =>
+      ({ adx: { adx: values, plusDi: [], minusDi: [] } }) as unknown as IndicatorSet;
+    // Entered the trend regime at 26, still in it while ADX holds 22 and 21.
+    expect(regimeAt(withAdx([NaN, 26, 22, 21]), 3)).toBe('trend');
+    // Leaving it only below the exit level.
+    expect(regimeAt(withAdx([NaN, 26, 22, 19]), 3)).toBe('chop');
+    // Never entered: the dead zone after a low reading stays choppy.
+    expect(regimeAt(withAdx([NaN, 18, 22]), 2)).toBe('chop');
+    // Before ADX is defined the conservative regime applies.
+    expect(regimeAt(withAdx([NaN, NaN]), 1)).toBe('chop');
   });
 });

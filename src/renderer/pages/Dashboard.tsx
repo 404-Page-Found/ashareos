@@ -1,5 +1,5 @@
 import { t, tDynamic } from '../../shared/i18n';
-import { DIRECTION_THRESHOLD, MIN_BARS } from '../../shared/rules/engine';
+import { MIN_BARS } from '../../shared/rules/engine';
 import type { Direction } from '../../shared/rules/engine';
 import { HORIZON_OPTIONS } from '../../shared/settings';
 import { isAShare, priceDigits } from '../../shared/symbols';
@@ -124,7 +124,9 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
             <div className="card">
               <span className="card-label">{t('dashboard.score')}</span>
               <span className={`card-value ${TONE[prediction.direction]}`}>{fmtSigned(prediction.score, 1)}</span>
-              <span className="card-hint">{t('dashboard.scoreHint', { threshold: DIRECTION_THRESHOLD })}</span>
+              <span className="card-hint">
+                {t('dashboard.scoreHint', { threshold: prediction.directionThreshold, regime: t(`regime.${prediction.regime}`) })}
+              </span>
             </div>
             <div className="card">
               <span className="card-label">{t('dashboard.confidence')}</span>

@@ -209,3 +209,62 @@ export function obv(bars: readonly OHLCV[]): number[] {
   }
   return out;
 }
+
+export interface AdxSeries {
+  adx: number[];
+  plusDi: number[];
+  minusDi: number[];
+}
+
+/**
+ * Average Directional Index (Wilder). ADX measures trend strength without
+ * direction; +DI/−DI carry the direction. Smoothed values are seeded by the
+ * sums of the first `period` terms, then Wilder-smoothed; ADX is the Wilder
+ * average of DX seeded by the mean of the first `period` DX values.
+ */
+export function adx(bars: readonly OHLCV[], period = 14): AdxSeries {
+  assertPeriod(period);
+  const n = bars.length;
+  const adxOut = new Array<number>(n).fill(NaN);
+  const plusOut = new Array<number>(n).fill(NaN);
+  const minusOut = new Array<number>(n).fill(NaN);
+  const tr = trueRange(bars);
+  const plusDm = new Array<number>(n).fill(0);
+  const minusDm = new Array<number>(n).fill(0);
+  for (let i = 1; i < n; i++) {
+    const up = bars[i]!.high - bars[i - 1]!.high;
+    const down = bars[i - 1]!.low - bars[i]!.low;
+    if (up > down && up > 0) plusDm[i] = up;
+    if (down > up && down > 0) minusDm[i] = down;
+  }
+  const dx = new Array<number>(n).fill(NaN);
+  let smoothTr = 0;
+  let smoothPlus = 0;
+  let smoothMinus = 0;
+  for (let i = 1; i < n; i++) {
+    if (i <= period) {
+      smoothTr += tr[i]!;
+      smoothPlus += plusDm[i]!;
+      smoothMinus += minusDm[i]!;
+      if (i < period) continue;
+    } else {
+      smoothTr = smoothTr - smoothTr / period + tr[i]!;
+      smoothPlus = smoothPlus - smoothPlus / period + plusDm[i]!;
+      smoothMinus = smoothMinus - smoothMinus / period + minusDm[i]!;
+    }
+    const plusDi = smoothTr > 0 ? (100 * smoothPlus) / smoothTr : 0;
+    const minusDi = smoothTr > 0 ? (100 * smoothMinus) / smoothTr : 0;
+    plusOut[i] = plusDi;
+    minusOut[i] = minusDi;
+    const diSum = plusDi + minusDi;
+    dx[i] = diSum > 0 ? (100 * Math.abs(plusDi - minusDi)) / diSum : 0;
+    if (i === period * 2 - 1) {
+      let mean = 0;
+      for (let k = period; k <= i; k++) mean += dx[k]! / period;
+      adxOut[i] = mean;
+    } else if (i >= period * 2) {
+      adxOut[i] = (adxOut[i - 1]! * (period - 1) + dx[i]!) / period;
+    }
+  }
+  return { adx: adxOut, plusDi: plusOut, minusDi: minusOut };
+}
