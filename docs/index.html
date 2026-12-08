@@ -17,7 +17,8 @@
       nav .brand{font-size:17px;font-weight:700;color:#fff;margin-right:auto;text-decoration:none}
       nav a{color:var(--muted);text-decoration:none}nav a:hover{color:#fff}
       .ticker{background:var(--panel2);border-bottom:1px solid var(--border);overflow:hidden;white-space:nowrap;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:13px}
-      .ticker .track{display:inline-block;padding:7px 0;animation:scroll 40s linear infinite}
+      .ticker .track{display:inline-flex;padding:7px 0;animation:scroll 40s linear infinite}
+      .ticker .grp{display:inline-block;flex:none}
       .ticker span{margin-right:36px}
       .ticker small{color:var(--muted);margin-right:36px}
       @keyframes scroll{to{transform:translateX(-50%)}}
@@ -54,7 +55,7 @@
       .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
       .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px 18px}
       .card h3{margin:0 0 6px;font-size:1.05rem;color:#fff}.card p{margin:0;color:var(--muted)}
-      .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+      .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
       figure{margin:0}figcaption{color:var(--muted);font-size:.9rem;margin-top:6px;text-align:center}
       footer{border-top:1px solid var(--border);padding:22px 0 40px;color:var(--muted);font-size:.9rem;text-align:center}
     </style>
@@ -70,7 +71,7 @@
         <a href="https://github.com/404-Page-Found/ashareos">GitHub</a>
       </nav>
     </div>
-    <div class="ticker" aria-hidden="true"><div class="track"><small>示例行情，仅演示版面</small><span>上证指数 <b class="up">3,418.62 +0.82%</b></span><span>深证成指 <b class="up">10,652.30 +1.14%</b></span><span>创业板指 <b class="dn">2,284.77 -0.36%</b></span><span>沪深300 <b class="up">3,987.11 +0.55%</b></span><span>科创50 <b class="dn">1,021.40 -1.02%</b></span><span>上证指数 <b class="up">3,418.62 +0.82%</b></span><span>深证成指 <b class="up">10,652.30 +1.14%</b></span><span>创业板指 <b class="dn">2,284.77 -0.36%</b></span><span>沪深300 <b class="up">3,987.11 +0.55%</b></span><span>科创50 <b class="dn">1,021.40 -1.02%</b></span></div></div>
+    <div class="ticker" aria-hidden="true"><div class="track"><div class="grp"><small>示例行情，仅演示版面</small><span>上证指数 <b class="up">3,418.62 +0.82%</b></span><span>深证成指 <b class="up">10,652.30 +1.14%</b></span><span>创业板指 <b class="dn">2,284.77 -0.36%</b></span><span>沪深300 <b class="up">3,987.11 +0.55%</b></span><span>科创50 <b class="dn">1,021.40 -1.02%</b></span></div><div class="grp" aria-hidden="true"><small>示例行情，仅演示版面</small><span>上证指数 <b class="up">3,418.62 +0.82%</b></span><span>深证成指 <b class="up">10,652.30 +1.14%</b></span><span>创业板指 <b class="dn">2,284.77 -0.36%</b></span><span>沪深300 <b class="up">3,987.11 +0.55%</b></span><span>科创50 <b class="dn">1,021.40 -1.02%</b></span></div></div></div>
     <div class="wrap">
       <header>
         <h1>今天的判断，一眼看清</h1>
