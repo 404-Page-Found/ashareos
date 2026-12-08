@@ -50,7 +50,11 @@ export function isCnMarketHoliday(date: string): boolean {
  * Years past the table's coverage fall back to the weekday rule.
  */
 export function isCnTradingDay(date: string): boolean {
-  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const parsed = new Date(`${date}T00:00:00Z`);
+  // Reject unparseable input and input the parser normalized away
+  // ('2026-02-30' rolls into March): neither is a trading day.
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return false;
+  const weekday = parsed.getUTCDay();
   if (weekday === 0 || weekday === 6) return false;
   return !HOLIDAYS.has(date);
 }

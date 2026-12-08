@@ -115,6 +115,13 @@ describe('mergeLiveBar', () => {
     expect(mergeLiveBar(bars, quote('2026-11-27T14:45:00+08:00'), saturday).bars).toEqual(bars);
   });
 
+  it('leaves the series unchanged for a quote dated on a market holiday', () => {
+    // 2026-10-01 (Thursday) is a published 国庆节 closure.
+    const holidayNow = new Date('2026-10-01T14:30:00+08:00');
+    expect(isCnTradingDay('2026-10-01')).toBe(false);
+    expect(mergeLiveBar(bars, quote('2026-10-01T14:30:00+08:00'), holidayNow).bars).toEqual(bars);
+  });
+
   it('does not append a live bar to history that is long out of date', () => {
     const december = new Date('2026-12-11T14:50:00+08:00');
     expect(mergeLiveBar(bars, quote('2026-12-11T14:45:00+08:00'), december).bars).toHaveLength(3);
@@ -335,6 +342,12 @@ describe('trading calendar', () => {
     expect(isCnTradingDay('2026-03-07')).toBe(false); // Saturday
     expect(isCnMarketHoliday('2026-02-17')).toBe(true);
     expect(isCnMarketHoliday('2026-03-02')).toBe(false);
+  });
+
+  it('rejects malformed and normalized dates', () => {
+    expect(isCnTradingDay('not-a-date')).toBe(false);
+    expect(isCnTradingDay('2026-02-30')).toBe(false); // normalizes to March, not a valid input
+    expect(isCnTradingDay('2026-3-2')).toBe(false); // not zero-padded
   });
 
   it('keeps the market closed on holidays even inside auction hours', () => {

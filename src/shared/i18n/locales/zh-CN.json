@@ -170,7 +170,7 @@
       "rsi": "RSI",
       "kdj": "KDJ",
       "boll": "布林带",
-      "volume": "量比",
+      "volume": "量比/换手",
       "obv": "OBV 能量潮",
       "atr": "ATR 波动率",
       "moneyFlow": "主力资金流"
