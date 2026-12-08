@@ -152,13 +152,15 @@ describe('causality', () => {
       [atr(bars), atr(prefix)],
       [volumeRatio(bars.map((b) => b.volume)), volumeRatio(prefix.map((b) => b.volume))],
       [obv(bars), obv(prefix)],
+      [adx(bars).adx, adx(prefix).adx],
+      [adx(bars).plusDi, adx(prefix).plusDi],
     ];
     for (const [full, part] of pairs) expect(full.slice(0, 80)).toEqual(part);
   });
 });
 
 describe('adx', () => {
-  it('is zero on a flat series with symmetric highs and lows', () => {
+  it('is zero on a flat series with no range at all', () => {
     const bars = makeBars(60, { drift: 0, noise: 0 });
     const { adx: values } = adx(bars);
     expect(values[27]).toBe(0);
