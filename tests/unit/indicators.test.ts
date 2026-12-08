@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atr, boll, ema, kdj, macd, obv, rsi, sma, trueRange, volumeRatio } from '../../src/shared/indicators';
+import { adx, atr, boll, ema, kdj, macd, obv, rsi, sma, trueRange, volumeRatio } from '../../src/shared/indicators';
 import { makeBars, ohlc } from './helpers';
 
 describe('sma', () => {
@@ -154,5 +154,37 @@ describe('causality', () => {
       [obv(bars), obv(prefix)],
     ];
     for (const [full, part] of pairs) expect(full.slice(0, 80)).toEqual(part);
+  });
+});
+
+describe('adx', () => {
+  it('is zero on a flat series with symmetric highs and lows', () => {
+    const bars = makeBars(60, { drift: 0, noise: 0 });
+    const { adx: values } = adx(bars);
+    expect(values[27]).toBe(0);
+    expect(values[59]).toBe(0);
+  });
+
+  it('is high with +DI above -DI in a steady uptrend, and the mirror in a downtrend', () => {
+    const up = makeBars(60, { drift: 0.01, noise: 0 });
+    const upAdx = adx(up);
+    expect(upAdx.adx[59]!).toBeGreaterThan(90);
+    expect(upAdx.plusDi[59]!).toBeGreaterThan(upAdx.minusDi[59]!);
+    const down = makeBars(60, { drift: -0.01, noise: 0 });
+    const downAdx = adx(down);
+    expect(downAdx.adx[59]!).toBeGreaterThan(90);
+    expect(downAdx.minusDi[59]!).toBeGreaterThan(downAdx.plusDi[59]!);
+  });
+
+  it('is NaN until the smoothing windows are seeded', () => {
+    const { adx: values, plusDi } = adx(makeBars(60, { drift: 0.005, noise: 0.01 }));
+    expect(Number.isNaN(values[26])).toBe(true);
+    expect(Number.isNaN(values[27])).toBe(false);
+    expect(Number.isNaN(plusDi[13])).toBe(true);
+    expect(Number.isNaN(plusDi[14])).toBe(false);
+  });
+
+  it('rejects invalid periods', () => {
+    expect(() => adx(makeBars(5), 0)).toThrow(RangeError);
   });
 });

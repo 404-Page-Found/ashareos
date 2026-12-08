@@ -104,7 +104,7 @@
     "preCloseToggle": "实时模式",
     "direction": "方向判断",
     "score": "综合得分",
-    "scoreHint": "范围 −100 至 +100，绝对值达到 {threshold} 才给出涨/跌判断",
+    "scoreHint": "范围 −100 至 +100，绝对值达到 {threshold} 才给出涨/跌判断（当前为{regime}）",
     "confidence": "置信度",
     "targetClose": "目标收盘价区间",
     "targetRange": "目标波动区间（最低–最高）",
@@ -127,6 +127,10 @@
     "up": "看涨",
     "down": "看跌",
     "neutral": "中性"
+  },
+  "regime": {
+    "trend": "趋势市",
+    "chop": "震荡市"
   },
   "confidence": {
     "low": "低",
