@@ -91,7 +91,7 @@ export interface ConfidenceBucket {
   min: number;
   max: number;
   count: number;
-  /** Mean stated confidence in the bucket; null when empty. */
+  /** Mean stated confidence among the bucket's directional calls (the population accuracy measures); null when there are none. */
   avgConfidence: number | null;
   /** Share of directional calls in the bucket that hit; null when empty. */
   accuracy: number | null;
@@ -150,11 +150,11 @@ export function computeRuleMetrics(samples: readonly RuleSample[], ruleIds: read
     const members = samples.filter((s) => bucketIndex(CONFIDENCE_EDGES, s.confidence) === i);
     const directional = members.filter((s) => s.direction !== 'neutral');
     const hits = directional.filter((s) => (s.direction === 'up' ? 1 : -1) * s.actualReturn > 0).length;
-    const sum = members.reduce((acc, s) => acc + s.confidence, 0);
+    const sum = directional.reduce((acc, s) => acc + s.confidence, 0);
     return {
       ...def,
       count: members.length,
-      avgConfidence: members.length > 0 ? sum / members.length : null,
+      avgConfidence: directional.length > 0 ? sum / directional.length : null,
       accuracy: directional.length > 0 ? hits / directional.length : null,
     };
   });

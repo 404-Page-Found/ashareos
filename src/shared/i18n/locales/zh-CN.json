@@ -280,7 +280,7 @@
     "colAvgReturn": "平均收益",
     "colUpRate": "上涨比例",
     "confidenceCalibration": "置信度校准",
-    "confidenceCalibrationHint": "平均置信度（期望命中率）与实际命中率的对比，仅统计涨/跌判断。两者越接近，置信度越可信。",
+    "confidenceCalibrationHint": "平均置信度（期望命中率）与实际命中率的对比，两者都只统计涨/跌判断；次数包含中性判断。两者越接近，置信度越可信。",
     "colBucket": "置信度区间",
     "colAvgConfidence": "平均置信度",
     "colAccuracy": "实际命中率"

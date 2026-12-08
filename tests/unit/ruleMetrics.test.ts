@@ -96,6 +96,7 @@ describe('computeRuleMetrics', () => {
       sample({ score: 10, direction: 'neutral', confidence: 90, actualReturn: 0.01 }),
       sample({ score: -30, direction: 'down', confidence: 95, actualReturn: -0.01 }),
     ];
+    // The neutral call counts toward the bucket size but not the calibration pair.
     const buckets = computeRuleMetrics(samples, RULE_IDS).confidenceBuckets;
     expect(buckets.map((b) => [b.min, b.max])).toEqual([
       [0, 20],
@@ -109,7 +110,8 @@ describe('computeRuleMetrics', () => {
     // One of the two low-confidence up calls rose.
     expect(buckets[0]!.accuracy).toBe(0.5);
     expect(buckets[4]!.count).toBe(2);
-    // The neutral call is excluded from accuracy; the down call hit.
+    // The neutral call is excluded from both calibration numbers; the down call hit.
+    expect(buckets[4]!.avgConfidence).toBe(95);
     expect(buckets[4]!.accuracy).toBe(1);
   });
 
