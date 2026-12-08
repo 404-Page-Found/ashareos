@@ -3,195 +3,103 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
     <title>AShareOS — 开源的 A 股技术指标规则预测桌面应用</title>
-    <meta
-      name="description"
-      content="AShareOS 是一款开源、本地运行的桌面应用：用公开透明的技术指标规则，为 A 股股票和主要指数给出方向判断、目标区间与回测。仅供学习研究，不构成投资建议。"
-    />
+    <meta name="description" content="AShareOS 是一款开源、本地运行的桌面应用：用公开透明的技术指标规则，为 A 股股票和主要指数给出方向判断、目标区间与回测。仅供学习研究，不构成投资建议。" />
     <style>
-      :root {
-        color-scheme: light dark;
-        --bg: #f5f6f8;
-        --panel: #ffffff;
-        --border: #dfe3e8;
-        --text: #1c2026;
-        --muted: #5b6573;
-        --accent: #1f5fd1;
-        --accent-text: #ffffff;
-        --warn-bg: #fff4d6;
-        --warn-text: #6b4a00;
-        --warn-edge: #cf222e;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #14171c;
-          --panel: #1d2128;
-          --border: #2f3640;
-          --text: #e6e9ee;
-          --muted: #9aa5b4;
-          --accent: #6ea0ff;
-          --accent-text: #0b1220;
-          --warn-bg: #3d3210;
-          --warn-text: #f5d778;
-          --warn-edge: #ff6b6b;
-        }
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--text);
-        font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
-        line-height: 1.7;
-      }
-      a {
-        color: var(--accent);
-      }
-      .wrap {
-        max-width: 1000px;
-        margin: 0 auto;
-        padding: 0 20px;
-      }
-      header {
-        padding: 56px 0 32px;
-        text-align: center;
-      }
-      header h1 {
-        font-size: 2.6rem;
-        margin: 0;
-      }
-      header p {
-        font-size: 1.15rem;
-        color: var(--muted);
-        max-width: 640px;
-        margin: 12px auto 24px;
-      }
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        justify-content: center;
-      }
-      .button {
-        display: inline-block;
-        padding: 10px 22px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        background: var(--panel);
-        color: var(--text);
-        text-decoration: none;
-        font-weight: 600;
-      }
-      .button.primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: var(--accent-text);
-      }
-      .button:hover {
-        filter: brightness(1.08);
-      }
-      .platforms {
-        color: var(--muted);
-        font-size: 0.9rem;
-        margin-top: 12px;
-      }
-      .disclaimer {
-        background: var(--warn-bg);
-        color: var(--warn-text);
-        border-left: 4px solid var(--warn-edge);
-        border-radius: 8px;
-        padding: 14px 18px;
-        margin: 8px 0 36px;
-      }
-      .disclaimer h2 {
-        margin: 0 0 4px;
-        font-size: 1.05rem;
-      }
-      .disclaimer p {
-        margin: 0;
-      }
-      .shot {
-        display: block;
-        width: 100%;
-        height: auto;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-      }
-      section {
-        margin: 44px 0;
-      }
-      section > h2 {
-        font-size: 1.5rem;
-        margin: 0 0 14px;
-      }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 14px;
-      }
-      .card {
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        padding: 16px 18px;
-      }
-      .card h3 {
-        margin: 0 0 6px;
-        font-size: 1.05rem;
-      }
-      .card p {
-        margin: 0;
-        color: var(--muted);
-      }
-      .shots {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-        gap: 14px;
-      }
-      figure {
-        margin: 0;
-      }
-      figcaption {
-        color: var(--muted);
-        font-size: 0.9rem;
-        margin-top: 6px;
-      }
-      footer {
-        border-top: 1px solid var(--border);
-        color: var(--muted);
-        font-size: 0.9rem;
-        padding: 24px 0 40px;
-        margin-top: 48px;
-      }
+      :root{color-scheme:dark;--bg:#0b0e13;--panel:#131822;--panel2:#0f141c;--border:#232b38;--text:#d7dce4;--muted:#8a94a3;--accent:#6ea0ff;--up:#f6465d;--dn:#2ebd85;--warn-bg:#3d3210;--warn-text:#f5d778;--warn-edge:#ff6b6b}
+      *{box-sizing:border-box}
+      body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif;line-height:1.7}
+      a{color:var(--accent)}
+      .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+      .up{color:var(--up)}.dn{color:var(--dn)}
+      nav{display:flex;align-items:center;gap:22px;padding:14px 0;border-bottom:1px solid var(--border);font-size:14px;flex-wrap:wrap}
+      nav .brand{font-size:17px;font-weight:700;color:#fff;margin-right:auto;text-decoration:none}
+      nav a{color:var(--muted);text-decoration:none}nav a:hover{color:#fff}
+      .ticker{background:var(--panel2);border-bottom:1px solid var(--border);overflow:hidden;white-space:nowrap;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:13px}
+      .ticker .track{display:inline-block;padding:7px 0;animation:scroll 40s linear infinite}
+      .ticker span{margin-right:36px}
+      .ticker small{color:var(--muted);margin-right:36px}
+      @keyframes scroll{to{transform:translateX(-50%)}}
+      @media (prefers-reduced-motion:reduce){.ticker .track{animation:none}}
+      header{text-align:center;padding:44px 0 12px}
+      header h1{font-size:2.6rem;margin:0;color:#fff;line-height:1.2}
+      header p{font-size:1.1rem;color:var(--muted);max-width:660px;margin:12px auto 0}
+      .sample{color:var(--muted);font-size:12px;text-align:center;margin:18px 0 8px}
+      .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+      .vcard,.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+      .vcard svg{width:100%;height:40px;margin-top:8px;display:block}
+      .vhead{display:flex;justify-content:space-between;color:#fff}
+      .verdict{font-weight:800}
+      .meta{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--muted)}
+      .board{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:14px}
+      @media(max-width:800px){.board{grid-template-columns:1fr}header h1{font-size:2rem}}
+      .board svg{width:100%;height:auto;display:block}
+      .side{display:flex;flex-direction:column;gap:12px}
+      .big{font-size:2.4rem;font-weight:800;line-height:1.2}
+      .stats{display:flex;gap:22px;flex-wrap:wrap;margin-top:6px;font-family:ui-monospace,Menlo,Consolas,monospace}
+      .stats small{display:block;color:var(--muted);font-size:11px;font-family:inherit}
+      .stats div{font-size:20px;color:#fff}
+      .actions{display:flex;flex-wrap:wrap;gap:12px}
+      .button{display:inline-block;padding:11px 24px;border-radius:6px;border:1px solid var(--border);background:var(--panel);color:#fff;text-decoration:none;font-weight:700}
+      .button.primary{background:var(--accent);border-color:var(--accent);color:#0b1220}
+      .button:hover{filter:brightness(1.1)}
+      .platforms{color:var(--muted);font-size:.85rem;margin:0}
+      .badge{display:inline-block;padding:2px 10px;border:1px solid var(--border);border-radius:12px;font-size:12px;color:var(--muted)}
+      .disclaimer{background:var(--warn-bg);color:var(--warn-text);border-left:4px solid var(--warn-edge);border-radius:6px;padding:12px 18px;margin:22px 0 36px}
+      .disclaimer h2{margin:0 0 2px;font-size:1rem}.disclaimer p{margin:0;font-size:.92rem}
+      .shot{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:8px}
+      section{margin:44px 0}
+      section>h2{font-size:1.5rem;margin:0 0 14px;color:#fff}
+      .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+      .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px 18px}
+      .card h3{margin:0 0 6px;font-size:1.05rem;color:#fff}.card p{margin:0;color:var(--muted)}
+      .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+      figure{margin:0}figcaption{color:var(--muted);font-size:.9rem;margin-top:6px;text-align:center}
+      footer{border-top:1px solid var(--border);padding:22px 0 40px;color:var(--muted);font-size:.9rem;text-align:center}
     </style>
   </head>
   <body>
     <div class="wrap">
+      <nav>
+        <a class="brand" href="#">AShareOS</a>
+        <a href="#features">功能</a>
+        <a href="#screens">界面</a>
+        <a href="https://github.com/404-Page-Found/ashareos/releases">下载</a>
+        <a href="https://github.com/404-Page-Found/ashareos#readme">文档</a>
+        <a href="https://github.com/404-Page-Found/ashareos">GitHub</a>
+      </nav>
+    </div>
+    <div class="ticker" aria-hidden="true"><div class="track"><small>示例行情，仅演示版面</small><span>上证指数 <b class="up">3,418.62 +0.82%</b></span><span>深证成指 <b class="up">10,652.30 +1.14%</b></span><span>创业板指 <b class="dn">2,284.77 -0.36%</b></span><span>沪深300 <b class="up">3,987.11 +0.55%</b></span><span>科创50 <b class="dn">1,021.40 -1.02%</b></span><span>上证指数 <b class="up">3,418.62 +0.82%</b></span><span>深证成指 <b class="up">10,652.30 +1.14%</b></span><span>创业板指 <b class="dn">2,284.77 -0.36%</b></span><span>沪深300 <b class="up">3,987.11 +0.55%</b></span><span>科创50 <b class="dn">1,021.40 -1.02%</b></span></div></div>
+    <div class="wrap">
       <header>
-        <h1>AShareOS</h1>
-        <p>开源、本地运行的 A 股桌面应用：用公开透明的技术指标规则，为股票和主要指数给出方向判断、目标区间与历史回测。</p>
-        <div class="actions">
-          <a class="button primary" href="https://github.com/404-Page-Found/ashareos/releases">查看发布版本</a>
-          <a class="button" href="https://github.com/404-Page-Found/ashareos">GitHub 仓库</a>
-          <a class="button" href="https://github.com/404-Page-Found/ashareos#readme">使用文档</a>
-        </div>
-        <p class="platforms">支持 Windows（安装版 / 便携版）、macOS（DMG / ZIP）、Linux（AppImage / deb） · Apache-2.0 开源许可</p>
+        <h1>今天的判断，一眼看清</h1>
+        <p>开源、本地运行的 A 股桌面应用：上证、深证、创业板、沪深300、科创50，方向、得分与目标区间都来自公开透明的技术指标规则。</p>
       </header>
-
       <main>
+        <p class="sample">以下卡片与图表为示例数据，仅演示版面，不是实时行情，也不是预测。</p>
+        <div class="cards"><div class="vcard"><div class="vhead"><b>上证指数</b><span class="up verdict">看涨</span></div><div class="meta">得分 +20 · 置信度 55%</div><svg viewBox="0 0 200 40" aria-hidden="true" preserveAspectRatio="none"><polyline points="0.0,24.2 15.4,25.6 30.8,40.0 46.2,14.4 61.5,36.0 76.9,30.3 92.3,3.0 107.7,20.5 123.1,12.0 138.5,0.1 153.8,19.9 169.2,21.0 184.6,4.3 200.0,1.5" fill="none" stroke="#f6465d" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div><div class="vcard"><div class="vhead"><b>深证成指</b><span class="up verdict">看涨</span></div><div class="meta">得分 +29 · 置信度 59%</div><svg viewBox="0 0 200 40" aria-hidden="true" preserveAspectRatio="none"><polyline points="0.0,40.0 15.4,39.4 30.8,35.7 46.2,39.7 61.5,31.1 76.9,22.2 92.3,16.9 107.7,22.0 123.1,19.4 138.5,20.9 153.8,24.1 169.2,12.5 184.6,0.1 200.0,7.5" fill="none" stroke="#f6465d" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div><div class="vcard"><div class="vhead"><b>创业板指</b><span class="dn verdict">看跌</span></div><div class="meta">得分 -38 · 置信度 63%</div><svg viewBox="0 0 200 40" aria-hidden="true" preserveAspectRatio="none"><polyline points="0.0,6.2 15.4,7.1 30.8,0.1 46.2,3.0 61.5,5.0 76.9,5.3 92.3,14.3 107.7,16.2 123.1,15.6 138.5,11.4 153.8,22.4 169.2,28.9 184.6,40.0 200.0,35.4" fill="none" stroke="#2ebd85" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div><div class="vcard"><div class="vhead"><b>沪深300</b><span class="up verdict">看涨</span></div><div class="meta">得分 +47 · 置信度 67%</div><svg viewBox="0 0 200 40" aria-hidden="true" preserveAspectRatio="none"><polyline points="0.0,31.7 15.4,24.0 30.8,15.9 46.2,23.7 61.5,35.4 76.9,36.2 92.3,40.0 107.7,27.6 123.1,18.8 138.5,12.7 153.8,8.0 169.2,0.1 184.6,7.8 200.0,6.6" fill="none" stroke="#f6465d" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div></div>
+        <div class="board">
+          <div class="panel"><svg viewBox="0 0 700 250" role="img" aria-label="示意K线与5日目标区间（示例数据）" preserveAspectRatio="xMidYMid meet"><line x1="0" x2="700" y1="50" y2="50" stroke="#1b2230"/><line x1="0" x2="700" y1="100" y2="100" stroke="#1b2230"/><line x1="0" x2="700" y1="150" y2="150" stroke="#1b2230"/><line x1="0" x2="700" y1="200" y2="200" stroke="#1b2230"/><line x1="7.2" x2="7.2" y1="184.8" y2="235.0" stroke="#f6465d"/><rect x="2.9" y="202.6" width="8.6" height="13.3" fill="#f6465d"/><line x1="21.6" x2="21.6" y1="146.2" y2="224.7" stroke="#f6465d"/><rect x="17.2" y="164.0" width="8.6" height="38.6" fill="#f6465d"/><line x1="35.9" x2="35.9" y1="152.8" y2="220.3" stroke="#2ebd85"/><rect x="31.6" y="164.0" width="8.6" height="33.7" fill="#2ebd85"/><line x1="50.3" x2="50.3" y1="160.7" y2="200.4" stroke="#f6465d"/><rect x="46.0" y="182.3" width="8.6" height="15.4" fill="#f6465d"/><line x1="64.7" x2="64.7" y1="175.2" y2="195.3" stroke="#f6465d"/><rect x="60.3" y="181.1" width="8.6" height="2.0" fill="#f6465d"/><line x1="79.0" x2="79.0" y1="171.3" y2="186.3" stroke="#f6465d"/><rect x="74.7" y="171.7" width="8.6" height="9.5" fill="#f6465d"/><line x1="93.4" x2="93.4" y1="149.7" y2="203.9" stroke="#2ebd85"/><rect x="89.1" y="171.7" width="8.6" height="13.9" fill="#2ebd85"/><line x1="107.8" x2="107.8" y1="166.4" y2="212.2" stroke="#2ebd85"/><rect x="103.5" y="185.5" width="8.6" height="23.3" fill="#2ebd85"/><line x1="122.1" x2="122.1" y1="192.9" y2="208.9" stroke="#f6465d"/><rect x="117.8" y="196.0" width="8.6" height="12.9" fill="#f6465d"/><line x1="136.5" x2="136.5" y1="157.9" y2="201.1" stroke="#f6465d"/><rect x="132.2" y="163.0" width="8.6" height="33.0" fill="#f6465d"/><line x1="150.9" x2="150.9" y1="100.3" y2="169.9" stroke="#f6465d"/><rect x="146.6" y="121.2" width="8.6" height="41.8" fill="#f6465d"/><line x1="165.2" x2="165.2" y1="68.1" y2="137.4" stroke="#f6465d"/><rect x="160.9" y="81.1" width="8.6" height="40.1" fill="#f6465d"/><line x1="179.6" x2="179.6" y1="58.5" y2="117.4" stroke="#2ebd85"/><rect x="175.3" y="81.1" width="8.6" height="19.8" fill="#2ebd85"/><line x1="194.0" x2="194.0" y1="38.8" y2="108.0" stroke="#f6465d"/><rect x="189.7" y="60.3" width="8.6" height="40.5" fill="#f6465d"/><line x1="208.3" x2="208.3" y1="56.3" y2="71.2" stroke="#2ebd85"/><rect x="204.0" y="60.3" width="8.6" height="7.4" fill="#2ebd85"/><line x1="222.7" x2="222.7" y1="60.5" y2="113.0" stroke="#2ebd85"/><rect x="218.4" y="67.7" width="8.6" height="30.8" fill="#2ebd85"/><line x1="237.1" x2="237.1" y1="82.2" y2="142.3" stroke="#2ebd85"/><rect x="232.8" y="98.5" width="8.6" height="35.7" fill="#2ebd85"/><line x1="251.4" x2="251.4" y1="114.6" y2="157.2" stroke="#2ebd85"/><rect x="247.1" y="134.2" width="8.6" height="11.4" fill="#2ebd85"/><line x1="265.8" x2="265.8" y1="134.1" y2="173.6" stroke="#2ebd85"/><rect x="261.5" y="145.7" width="8.6" height="11.0" fill="#2ebd85"/><line x1="280.2" x2="280.2" y1="133.3" y2="188.7" stroke="#2ebd85"/><rect x="275.9" y="156.7" width="8.6" height="31.5" fill="#2ebd85"/><line x1="294.6" x2="294.6" y1="144.5" y2="188.6" stroke="#f6465d"/><rect x="290.2" y="164.8" width="8.6" height="23.4" fill="#f6465d"/><line x1="308.9" x2="308.9" y1="129.6" y2="178.6" stroke="#f6465d"/><rect x="304.6" y="138.4" width="8.6" height="26.4" fill="#f6465d"/><line x1="323.3" x2="323.3" y1="137.3" y2="178.0" stroke="#2ebd85"/><rect x="319.0" y="138.4" width="8.6" height="35.3" fill="#2ebd85"/><line x1="337.7" x2="337.7" y1="129.3" y2="191.8" stroke="#f6465d"/><rect x="333.3" y="134.0" width="8.6" height="39.6" fill="#f6465d"/><line x1="352.0" x2="352.0" y1="73.8" y2="142.3" stroke="#f6465d"/><rect x="347.7" y="96.4" width="8.6" height="37.6" fill="#f6465d"/><line x1="366.4" x2="366.4" y1="83.8" y2="122.9" stroke="#2ebd85"/><rect x="362.1" y="96.4" width="8.6" height="7.9" fill="#2ebd85"/><line x1="380.8" x2="380.8" y1="86.3" y2="150.8" stroke="#2ebd85"/><rect x="376.5" y="104.3" width="8.6" height="27.4" fill="#2ebd85"/><line x1="395.1" x2="395.1" y1="98.8" y2="154.4" stroke="#f6465d"/><rect x="390.8" y="99.6" width="8.6" height="32.1" fill="#f6465d"/><line x1="409.5" x2="409.5" y1="91.5" y2="143.1" stroke="#2ebd85"/><rect x="405.2" y="99.6" width="8.6" height="28.8" fill="#2ebd85"/><line x1="423.9" x2="423.9" y1="83.6" y2="150.6" stroke="#f6465d"/><rect x="419.6" y="91.7" width="8.6" height="36.7" fill="#f6465d"/><line x1="438.2" x2="438.2" y1="77.1" y2="99.3" stroke="#f6465d"/><rect x="433.9" y="84.5" width="8.6" height="7.2" fill="#f6465d"/><line x1="452.6" x2="452.6" y1="82.7" y2="110.1" stroke="#2ebd85"/><rect x="448.3" y="84.5" width="8.6" height="21.9" fill="#2ebd85"/><line x1="467.0" x2="467.0" y1="64.0" y2="110.4" stroke="#f6465d"/><rect x="462.7" y="87.9" width="8.6" height="18.6" fill="#f6465d"/><line x1="481.3" x2="481.3" y1="64.2" y2="132.8" stroke="#2ebd85"/><rect x="477.0" y="87.9" width="8.6" height="32.1" fill="#2ebd85"/><line x1="495.7" x2="495.7" y1="114.4" y2="138.1" stroke="#2ebd85"/><rect x="491.4" y="120.0" width="8.6" height="3.9" fill="#2ebd85"/><line x1="510.1" x2="510.1" y1="83.5" y2="134.0" stroke="#f6465d"/><rect x="505.8" y="94.5" width="8.6" height="29.4" fill="#f6465d"/><line x1="524.4" x2="524.4" y1="72.5" y2="126.8" stroke="#2ebd85"/><rect x="520.1" y="94.5" width="8.6" height="31.6" fill="#2ebd85"/><line x1="538.8" x2="538.8" y1="102.8" y2="129.2" stroke="#f6465d"/><rect x="534.5" y="123.0" width="8.6" height="3.1" fill="#f6465d"/><polygon points="546.0,123.0 694,15.0 694,182.9" fill="#6ea0ff" fill-opacity=".22"/><line x1="546.0" y1="123.0" x2="694" y2="87.0" stroke="#6ea0ff" stroke-dasharray="5 4"/><text x="690" y="14" fill="#6ea0ff" font-size="12" text-anchor="end">目标区间</text></svg></div>
+          <div class="side">
+            <div class="panel">
+              <div class="meta">预测方向 · 5个交易日（示例）</div>
+              <div class="big up">看涨</div>
+              <div class="stats"><div><small>综合得分</small>+38</div><div><small>置信度</small>64%</div><div><small>目标区间</small>3,402–3,497</div></div>
+            </div>
+            <div class="actions">
+              <a class="button primary" href="https://github.com/404-Page-Found/ashareos/releases">查看发布版本</a>
+              <a class="button" href="https://github.com/404-Page-Found/ashareos">GitHub 仓库</a>
+              <a class="button" href="https://github.com/404-Page-Found/ashareos#readme">使用文档</a>
+            </div>
+            <p class="platforms"><span class="badge">本地运行 · 可离线</span> Windows · macOS · Linux · Apache-2.0</p>
+          </div>
+        </div>
         <aside class="disclaimer" role="note">
           <h2>风险提示</h2>
-          <p>
-            AShareOS
-            的所有预测结果均由公开的技术指标规则机械计算得出，仅用于学习与研究，不构成任何投资建议、要约或收益承诺。技术指标无法预知未来，历史回测表现不代表未来结果。行情数据来自第三方公开接口，可能存在延迟、缺失或错误。股市有风险，投资需谨慎；据此操作，风险自担。
-          </p>
+          <p>AShareOS 的所有预测结果均由公开的技术指标规则机械计算得出，仅用于学习与研究，不构成任何投资建议、要约或收益承诺。技术指标无法预知未来，历史回测表现不代表未来结果。行情数据来自第三方公开接口，可能存在延迟、缺失或错误。股市有风险，投资需谨慎；据此操作，风险自担。</p>
         </aside>
-
         <img class="shot" src="assets/dashboard.png" width="2536" height="1520" alt="AShareOS 预测看板：顶部是风险提示，下方显示方向判断、综合得分、置信度、目标收盘价区间，以及每条规则的触发原因" />
-
         <section aria-labelledby="features">
           <h2 id="features">功能</h2>
           <div class="grid">
@@ -261,14 +169,9 @@
             </div>
           </div>
         </section>
-      </main>
-
+            </main>
       <footer>
-        <p>
-          AShareOS 以 <a href="https://github.com/404-Page-Found/ashareos/blob/main/LICENSE">Apache-2.0</a> 许可开源 ·
-          <a href="https://github.com/404-Page-Found/ashareos/releases">全部版本</a> ·
-          <a href="https://github.com/404-Page-Found/ashareos/issues">问题反馈</a>
-        </p>
+        <p>AShareOS 以 <a href="https://github.com/404-Page-Found/ashareos/blob/main/LICENSE">Apache-2.0</a> 许可开源 · <a href="https://github.com/404-Page-Found/ashareos/releases">全部版本</a> · <a href="https://github.com/404-Page-Found/ashareos/issues">问题反馈</a></p>
         <p>本项目与东方财富、腾讯及任何交易所、券商均无关联。仅供学习研究，不构成投资建议。</p>
       </footer>
     </div>
