@@ -17,6 +17,10 @@ export interface Bar {
   close: number;
   volume: number;
   amount?: number;
+  /** Daily turnover rate (换手率) in percent, when the source provides it. */
+  turnover?: number;
+  /** Main-force net inflow (主力净流入) in yuan for the day, when the source provides it. */
+  mainNetInflow?: number;
 }
 
 export type ProviderId = 'eastmoney' | 'tencent' | 'csv';

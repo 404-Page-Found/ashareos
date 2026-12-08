@@ -6,7 +6,7 @@ import { JsonStore } from '../../src/main/store';
 import { createCsvProvider } from '../../src/main/providers/csvProvider';
 import { BARS_TTL_MS, DataService, QUOTE_TTL_MS } from '../../src/main/providers/dataService';
 import type { DataCacheStore, StoredBars } from '../../src/main/providers/dataService';
-import { fromSecId, parseEastmoneyBars, parseEastmoneyQuotes, parseEastmoneySearch, toSecId } from '../../src/main/providers/eastmoney';
+import { fromSecId, parseEastmoneyBars, parseEastmoneyFlow, parseEastmoneyQuotes, parseEastmoneySearch, toSecId } from '../../src/main/providers/eastmoney';
 import { createHttpClient } from '../../src/main/providers/http';
 import { RateLimiter, TtlCache } from '../../src/main/providers/limits';
 import { createTencentProvider, parseTencentBars, parseTencentQuotes, parseTencentSearch, toTencentQuoteCode } from '../../src/main/providers/tencent';
@@ -557,5 +557,42 @@ describe('DataService', () => {
     expect(result.items).toEqual([{ symbol: 'SH600519', name: '贵州茅台', kind: 'stock' }]);
     expect(result.errors).toEqual([{ provider: 'tencent', kind: 'timeout', message: 'slow' }]);
     expect(await service.search('  ')).toEqual({ items: [], errors: [] });
+  });
+});
+
+describe('eastmoney turnover and capital flow', () => {
+  it('parses the turnover column from kline rows', () => {
+    const text = JSON.stringify({
+      data: {
+        klines: [
+          '2026-12-07,1518.00,1532.88,1532.88,1507.50,43230,6585975168.00,1.68,1.31,19.88,0.35',
+          '2026-12-08,1535.00,1512.47,1535.00,1510.15,20615,3134574217.00,1.62,-1.33,-20.41,',
+        ],
+      },
+    });
+    const bars = parseEastmoneyBars(text);
+    expect(bars).toHaveLength(2);
+    expect(bars[0]).toMatchObject({ date: '2026-12-07', close: 1532.88, amount: 6585975168, turnover: 0.35 });
+    // A missing turnover column leaves the field unset.
+    expect(bars[1]!.turnover).toBeUndefined();
+  });
+
+  it('parses main-force net inflow from the fflow daykline', () => {
+    const text = JSON.stringify({
+      data: {
+        klines: [
+          '2026-12-07,491415728.0,-484879.0,-490930848.0,222567488.0,268848240.0',
+          '2026-12-08,-251042000.0,-227370.0,251269376.0,-164583136.0,-86458864.0',
+        ],
+      },
+    });
+    const flow = parseEastmoneyFlow(text);
+    expect(flow.get('2026-12-07')).toBe(491415728);
+    expect(flow.get('2026-12-08')).toBe(-251042000);
+    expect(flow.size).toBe(2);
+  });
+
+  it('rejects a response without klines', () => {
+    expect(() => parseEastmoneyFlow('{"data":null}')).toThrow('no capital flow data');
   });
 });

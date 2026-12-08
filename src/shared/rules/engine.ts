@@ -28,7 +28,7 @@ export const RANGE_HALF_WIDTH = { close: 0.6, range: 1 } as const;
 export const HIGH_VOLATILITY_ATR_PCT = 4;
 export const LOW_VOLATILITY_ATR_PCT = 1.5;
 
-export type RuleId = 'trend' | 'longTrend' | 'macd' | 'rsi' | 'kdj' | 'boll' | 'volume' | 'obv' | 'atr';
+export type RuleId = 'trend' | 'longTrend' | 'macd' | 'rsi' | 'kdj' | 'boll' | 'volume' | 'obv' | 'moneyFlow' | 'atr';
 export type Direction = 'up' | 'down' | 'neutral';
 /** Market regime the weight set is gated on: trending or choppy. */
 export type Regime = 'trend' | 'chop';
@@ -45,6 +45,7 @@ export const RULE_WEIGHTS: Readonly<Record<RuleId, number>> = {
   boll: 10,
   volume: 10,
   obv: 10,
+  moneyFlow: 10,
   atr: 0,
 };
 
@@ -65,6 +66,7 @@ export const RULE_WEIGHTS_CHOP: Readonly<Record<RuleId, number>> = {
   boll: 15,
   volume: 10,
   obv: 10,
+  moneyFlow: 10,
   atr: 0,
 };
 
@@ -248,16 +250,73 @@ const rules: Record<RuleId, RuleFn> = {
   },
 
   volume(bars, ind, i) {
-    const ratio = at(ind.volRatio, i);
+    // Turnover rate (换手率) is the cleaner activity measure: it normalises
+    // by the float, so it is comparable across symbols and unaffected by
+    // share-count changes. Fall back to the raw volume ratio when the source
+    // does not provide turnover.
+    const turnover = bars[i]!.turnover;
+    let ratio: number;
+    let turnoverBasis = false;
+    if (turnover !== undefined && Number.isFinite(turnover)) {
+      let sum = 0;
+      let n = 0;
+      for (let p = i - 1; p >= 0 && n < 5; p--) {
+        const prevTurnover = bars[p]!.turnover;
+        if (prevTurnover !== undefined && Number.isFinite(prevTurnover)) {
+          sum += prevTurnover;
+          n++;
+        }
+      }
+      if (n === 0 || sum <= 0) return insufficient();
+      ratio = turnover / (sum / n);
+      turnoverBasis = true;
+    } else {
+      ratio = at(ind.volRatio, i);
+      if (anyNaN(ratio)) return insufficient();
+    }
     const prev = bars[i - 1];
-    if (anyNaN(ratio) || !prev) return insufficient();
+    if (!prev) return insufficient();
     const change = bars[i]!.close - prev.close;
     const params = { ratio };
+    if (turnoverBasis) {
+      if (ratio >= 1.5 && change > 0) return result(1, 'volume.turnoverSurgeUp', params);
+      if (ratio >= 1.5 && change < 0) return result(-1, 'volume.turnoverSurgeDown', params);
+      if (ratio <= 0.6 && change > 0) return result(-0.2, 'volume.turnoverShrinkUp', params);
+      if (ratio <= 0.6 && change < 0) return result(0.2, 'volume.turnoverShrinkDown', params);
+      return result(0, 'volume.turnoverNormal', params);
+    }
     if (ratio >= 1.5 && change > 0) return result(1, 'volume.surgeUp', params);
     if (ratio >= 1.5 && change < 0) return result(-1, 'volume.surgeDown', params);
     if (ratio <= 0.6 && change > 0) return result(-0.2, 'volume.shrinkUp', params);
     if (ratio <= 0.6 && change < 0) return result(0.2, 'volume.shrinkDown', params);
     return result(0, 'volume.normal', params);
+  },
+
+  /**
+   * Main-force money flow (主力资金): cumulative net inflow over the last 5
+   * sessions relative to traded amount. Scores the direction of big money,
+   * which a 5-day move is mostly driven by. Needs the source to provide
+   * mainNetInflow (Eastmoney does; Tencent and CSV do not).
+   */
+  moneyFlow(bars, _ind, i) {
+    let flow = 0;
+    let amount = 0;
+    let n = 0;
+    for (let p = i; p >= 0 && n < 5; p--) {
+      const inflow = bars[p]!.mainNetInflow;
+      if (inflow === undefined || !Number.isFinite(inflow)) continue;
+      flow += inflow;
+      amount += bars[p]!.amount ?? 0;
+      n++;
+    }
+    if (n < 3 || amount <= 0) return insufficient();
+    const pct = (flow / amount) * 100;
+    const params = { pct: Math.abs(pct), days: n };
+    if (pct >= 5) return result(1, 'moneyFlow.strongInflow', params);
+    if (pct >= 2) return result(0.5, 'moneyFlow.inflow', params);
+    if (pct <= -5) return result(-1, 'moneyFlow.strongOutflow', params);
+    if (pct <= -2) return result(-0.5, 'moneyFlow.outflow', params);
+    return result(0, 'moneyFlow.flat', params);
   },
 
   obv(_bars, ind, i) {

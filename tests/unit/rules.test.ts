@@ -68,6 +68,8 @@ describe('predict', () => {
       expect(p.rules.map((r) => r.id)).toEqual(Object.keys(RULE_WEIGHTS));
       for (const r of p.rules) {
         expect(Math.abs(r.score)).toBeLessThanOrEqual(1);
+        // moneyFlow needs provider-supplied flow data, which synthetic bars lack.
+        if (r.id === 'moneyFlow') continue;
         expect(r.reason).not.toBe('insufficient');
       }
       expect(p.target.low).toBeLessThanOrEqual(p.target.mid);
@@ -198,5 +200,40 @@ describe('regime gate', () => {
     expect(regimeAt(withAdx([NaN, 18, 22]), 2)).toBe('chop');
     // Before ADX is defined the conservative regime applies.
     expect(regimeAt(withAdx([NaN, NaN]), 1)).toBe('chop');
+  });
+});
+
+describe('money flow and turnover', () => {
+  const flowBars = (inflows: number[]): Bar[] =>
+    makeBars(120, { drift: 0.002, noise: 0.01, seed: 11 }).map((bar, i) =>
+      i >= 115 ? { ...bar, amount: 1e9, mainNetInflow: inflows[i - 115]! } : bar,
+    );
+
+  it('scores strong main-force inflow bullish and strong outflow bearish', () => {
+    const pIn = must(predict(flowBars([3e7, 3e7, 3e7, 3e7, 3e7]), { horizon: 5 }));
+    // 15e7 / 5e9 = 3% → inflow branch
+    expect(rule(pIn, 'moneyFlow')).toMatchObject({ score: 0.5, reason: 'moneyFlow.inflow' });
+    const strong = must(predict(flowBars([1e8, 1e8, 1e8, 1e8, 1e8]), { horizon: 5 }));
+    expect(rule(strong, 'moneyFlow')).toMatchObject({ score: 1, reason: 'moneyFlow.strongInflow' });
+    const out = must(predict(flowBars([-1e8, -1e8, -1e8, -1e8, -1e8]), { horizon: 5 }));
+    expect(rule(out, 'moneyFlow')).toMatchObject({ score: -1, reason: 'moneyFlow.strongOutflow' });
+  });
+
+  it('is insufficient without provider flow data', () => {
+    const p = must(predict(makeBars(120, { noise: 0.02, seed: 2 }), { horizon: 5 }));
+    expect(rule(p, 'moneyFlow').reason).toBe('insufficient');
+  });
+
+  it('prefers the turnover ratio over the raw volume ratio when turnover exists', () => {
+    const base = makeBars(120, { noise: 0.01, seed: 4 });
+    const bars = base.map((bar, i) => ({ ...bar, turnover: i === 119 ? 9 : 3 }));
+    const p = must(predict(bars, { horizon: 5 }));
+    // Turnover triples on an up move: the turnover branch fires, not the volume one.
+    if (bars[119]!.close > bars[118]!.close) {
+      expect(rule(p, 'volume').reason).toBe('volume.turnoverSurgeUp');
+    } else {
+      expect(rule(p, 'volume').reason).toBe('volume.turnoverSurgeDown');
+    }
+    expect(rule(p, 'volume').params.ratio).toBeCloseTo(3, 5);
   });
 });

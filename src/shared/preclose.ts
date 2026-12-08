@@ -2,6 +2,7 @@
  * Realtime mode helpers: China-time clock, trading hours, and merging
  * the latest quote into the daily series as a provisional bar.
  */
+import { isCnMarketHoliday } from './calendar';
 import { parseSymbol } from './symbols';
 import type { Market } from './symbols';
 import type { Bar, Quote } from './types';
@@ -92,12 +93,14 @@ const AFTERNOON_OPEN = 13 * 60;
 const AFTERNOON_CLOSE = 15 * 60;
 
 /**
- * True on a weekday during the A-share continuous auction (09:30–11:30, 13:00–15:00).
- * Exchange holidays are not known here; callers should also check that the
- * quote is dated today (see mergeLiveBar).
+ * True on an A-share trading day during the continuous auction (09:30–11:30,
+ * 13:00–15:00). Trading days come from the exchange calendar (weekday and not
+ * a published holiday); callers should also check that the quote is dated
+ * today (see mergeLiveBar).
  */
 export function isInTradingHours(now: ChinaTime): boolean {
   if (now.weekday === 0 || now.weekday === 6) return false;
+  if (isCnMarketHoliday(now.date)) return false;
   const { minutes } = now;
   return (
     (minutes >= MORNING_OPEN && minutes < MORNING_CLOSE) ||
