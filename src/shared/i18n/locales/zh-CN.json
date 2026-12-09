@@ -93,7 +93,10 @@
     "volume": "量",
     "volumeProjected": "量（预估）",
     "empty": "暂无K线数据",
-    "ariaLabel": "{name} 最近 {count} 个交易日的K线图"
+    "ariaLabel": "{name} 最近 {count} 个交易日的K线图",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "resetView": "复位"
   },
   "dashboard": {
     "title": "预测看板",

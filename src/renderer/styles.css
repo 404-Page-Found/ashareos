@@ -932,3 +932,57 @@ svg.equity {
 .spark.flat {
   stroke: var(--muted);
 }
+
+/* Chart operations: toolbar, pan cursor and the horizontal crosshair line. */
+.chart-body {
+  position: relative;
+}
+
+.chart-svg {
+  user-select: none;
+}
+
+.chart-svg.pannable {
+  cursor: grab;
+}
+
+.chart-svg.dragging {
+  cursor: grabbing;
+}
+
+.chart-svg:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.chart-toolbar {
+  position: absolute;
+  top: 6px;
+  right: 64px;
+  display: flex;
+  gap: 4px;
+  opacity: 0.35;
+  transition: opacity 0.15s;
+}
+
+.chart-body:hover .chart-toolbar,
+.chart-toolbar:focus-within {
+  opacity: 1;
+}
+
+.chart-toolbar button {
+  min-width: 26px;
+  padding: 1px 7px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.chart-toolbar button.reset {
+  font-size: 0.75rem;
+}
+
+.chart .crosshair-tag {
+  fill: var(--panel);
+  stroke: var(--border);
+  stroke-width: 0.5;
+}
