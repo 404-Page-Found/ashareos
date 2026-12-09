@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import { isValidBar, normalizeBars } from '../shared/csv';
 import { sanitizeSettings } from '../shared/settings';
 import { MAJOR_INDICES, isValidSymbol, kindOf } from '../shared/symbols';
@@ -17,10 +17,30 @@ import type { DataCacheStore, StoredBars } from './providers/dataService';
 export class JsonStore implements DataCacheStore {
   private readonly csvCache = new Map<string, { mtimeMs: number; bars: Bar[] | null }>();
 
-  constructor(private readonly root: string) {}
+  private readonly base: string;
+
+  constructor(root: string) {
+    this.base = resolve(root);
+  }
+
+  /** Resolve a store-relative path and refuse anything that escapes the store root. */
+  private resolveInside(...segments: string[]): string {
+    const target = resolve(this.base, ...segments);
+    if (!target.startsWith(this.base + sep)) throw new Error('path escapes the store root');
+    return target;
+  }
+
+  /** A symbol used in a file name must be a plain token, never a path. */
+  private symbolFile(dir: string, symbol: string): string {
+    if (!/^[A-Za-z0-9._-]+$/.test(symbol)) throw new Error('invalid symbol for file name');
+    return this.resolveInside(dir, `${symbol}.json`);
+  }
 
   private read<T>(relative: string, fallback: T): T {
-    const file = join(this.root, relative);
+    return this.readFile(this.resolveInside(relative), fallback);
+  }
+
+  private readFile<T>(file: string, fallback: T): T {
     let text: string;
     try {
       text = readFileSync(file, 'utf8');
@@ -37,7 +57,10 @@ export class JsonStore implements DataCacheStore {
   }
 
   private write(relative: string, data: unknown): void {
-    const target = join(this.root, relative);
+    this.writeFile(this.resolveInside(relative), data);
+  }
+
+  private writeFile(target: string, data: unknown): void {
     mkdirSync(dirname(target), { recursive: true });
     const temp = `${target}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify(data), 'utf8');
@@ -80,26 +103,26 @@ export class JsonStore implements DataCacheStore {
 
   loadBars(symbol: string): StoredBars | null {
     if (!isValidSymbol(symbol)) return null;
-    const raw = this.read<StoredBars | null>(`cache/bars/${symbol}.json`, null);
+    const raw = this.readFile<StoredBars | null>(this.symbolFile('cache/bars', symbol), null);
     return raw && Array.isArray(raw.bars) && raw.bars.length > 0 ? raw : null;
   }
 
   saveBars(symbol: string, stored: StoredBars): void {
-    if (isValidSymbol(symbol)) this.write(`cache/bars/${symbol}.json`, stored);
+    if (isValidSymbol(symbol)) this.writeFile(this.symbolFile('cache/bars', symbol), stored);
   }
 
   loadCsvBars(symbol: string): Bar[] | null {
     if (!isValidSymbol(symbol)) return null;
     let mtimeMs: number;
     try {
-      mtimeMs = statSync(join(this.root, 'csv', `${symbol}.json`)).mtimeMs;
+      mtimeMs = statSync(this.symbolFile('csv', symbol)).mtimeMs;
     } catch {
       this.csvCache.delete(symbol);
       return null;
     }
     const cached = this.csvCache.get(symbol);
     if (cached && cached.mtimeMs === mtimeMs) return cached.bars;
-    const raw = this.read<unknown>(`csv/${symbol}.json`, null);
+    const raw = this.readFile<unknown>(this.symbolFile('csv', symbol), null);
     const usable = Array.isArray(raw) ? normalizeBars(raw.filter(isValidBar)) : [];
     const bars = usable.length > 0 ? usable : null;
     this.csvCache.set(symbol, { mtimeMs, bars });
@@ -109,18 +132,18 @@ export class JsonStore implements DataCacheStore {
   saveCsvBars(symbol: string, bars: Bar[]): void {
     if (!isValidSymbol(symbol)) return;
     this.csvCache.delete(symbol);
-    this.write(`csv/${symbol}.json`, bars);
+    this.writeFile(this.symbolFile('csv', symbol), bars);
   }
 
   removeCsvBars(symbol: string): void {
     if (!isValidSymbol(symbol)) return;
     this.csvCache.delete(symbol);
-    rmSync(join(this.root, 'csv', `${symbol}.json`), { force: true });
+    rmSync(this.symbolFile('csv', symbol), { force: true });
   }
 
   listCsvSymbols(): string[] {
     try {
-      return readdirSync(join(this.root, 'csv'))
+      return readdirSync(this.resolveInside('csv'))
         .map((file) => file.replace(/\.json$/, ''))
         .filter(isValidSymbol)
         .sort();
