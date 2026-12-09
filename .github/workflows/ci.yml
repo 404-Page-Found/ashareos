@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -43,15 +43,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      # --ignore-scripts also skips Electron's own binary download; run just that one explicitly.
+      - run: node node_modules/electron/install.js
       - run: npm run build
 
       - name: Smoke test (Linux, virtual display)
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum npx playwright test
+        run: xvfb-run --auto-servernum npm run smoke
       - name: Smoke test
         if: runner.os != 'Linux'
-        run: npx playwright test
+        run: npm run smoke
 
       # Unpacked build only: checks the electron-builder configuration without signing or publishing.
       - name: Package (unpacked)
