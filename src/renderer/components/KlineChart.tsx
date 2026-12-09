@@ -46,11 +46,15 @@ export function KlineChart({ name, bars, digits = 2, target, projectedDate }: Pr
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{ pointerId: number; lastX: number; pending: number } | null>(null);
 
-  // A different stock or refreshed series restarts from the latest view.
+  // A different stock or an extended series restarts from the latest view. Keyed on the
+  // series itself: callers hand in a fresh array identity on every refresh, and resetting
+  // on identity would wipe the view whenever data is re-analysed.
+  const seriesKey = bars.length === 0 ? 'empty' : `${bars.length}:${bars[0]!.date}:${bars.at(-1)!.date}`;
   useEffect(() => {
     setView(defaultView(bars.length));
     setHover(null);
-  }, [bars]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset on series changes only, not array identity
+  }, [seriesKey]);
 
   // React attaches wheel listeners passively, so zoom needs a native one to stop the page scrolling.
   useEffect(() => {
