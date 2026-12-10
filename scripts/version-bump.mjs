@@ -17,7 +17,7 @@ export const VERSIONED_FILES = ['package.json', 'package-lock.json', 'CHANGELOG.
 export function bumpJsonVersion(content, version) {
   const data = JSON.parse(content);
   data.version = version;
-  if (data.packages && data.packages['']) data.packages[''].version = version;
+  if (data.packages?.['']) data.packages[''].version = version;
   return JSON.stringify(data, null, 2) + '\n';
 }
 
@@ -62,14 +62,13 @@ async function api(repo, token, method, route, body) {
 }
 
 async function commitBump(root, repo, token, base, message, files) {
-  const tree = [];
-  for (const file of files) {
+  const tree = await Promise.all(files.map(async (file) => {
     const blob = await api(repo, token, 'POST', '/git/blobs', {
       content: readFileSync(`${root}/${file}`).toString('base64'),
       encoding: 'base64',
     });
-    tree.push({ path: file, mode: '100644', type: 'blob', sha: blob.sha });
-  }
+    return { path: file, mode: '100644', type: 'blob', sha: blob.sha };
+  }));
   const baseCommit = await api(repo, token, 'GET', `/git/commits/${base}`);
   const newTree = await api(repo, token, 'POST', '/git/trees', { base_tree: baseCommit.tree.sha, tree });
   const commit = await api(repo, token, 'POST', '/git/commits', { message, tree: newTree.sha, parents: [base], author: AUTHOR });
@@ -81,11 +80,13 @@ function sydneyDate() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
 }
 
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/;
+
 async function main() {
   const [tag, base] = process.argv.slice(2);
   if (!tag || !base) throw new Error('usage: node scripts/version-bump.mjs <tag> <base-sha>');
   const version = tag.replace(/^v/, '');
-  if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(version)) {
+  if (!VERSION_PATTERN.test(version)) {
     throw new Error(`tag must be v<version> (e.g. v2026.12.4 or v2026.12.4-beta.1), got ${tag}`);
   }
   const repo = process.env.GITHUB_REPOSITORY;
@@ -97,14 +98,19 @@ async function main() {
     console.log(base);
     return;
   }
+  // Only log values whose shape is verified; the API response is untrusted data.
+  if (!VERSION_PATTERN.test(old)) throw new Error('package.json version is not a version');
   const sha = await commitBump(root, repo, token, base, `Prepare v${version}`, changed);
-  console.error(`Bumped ${old} -> ${version} in ${changed.join(', ')}; commit ${sha}`);
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('the API returned no commit SHA');
+  console.error(`Bumped ${old} -> ${version} in ${changed.length} files; commit ${sha}`);
   console.log(sha);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((error) => {
-    console.error(error.message);
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
-  });
+  }
 }
