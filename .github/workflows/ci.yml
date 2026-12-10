@@ -28,6 +28,29 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  accuracy:
+    name: Accuracy gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Baseline matches the engine
+        run: npm run eval -- --check
+      - name: Compare with the base branch (pull requests)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git show "origin/${BASE_REF}:eval/baseline.json" > "$RUNNER_TEMP/base-baseline.json" || rm -f "$RUNNER_TEMP/base-baseline.json"
+          npm run eval -- --compare "$RUNNER_TEMP/base-baseline.json"
+
   build:
     name: Build and smoke test (${{ matrix.os }})
     needs: check

@@ -23,6 +23,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "eval": "node scripts/eval.mjs",
     "test:e2e": "npm run build && playwright test",
     "smoke": "playwright test",
     "pack": "npm run build && electron-builder --dir",

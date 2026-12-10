@@ -36,6 +36,11 @@ export type ConfidenceLevel = 'low' | 'medium' | 'high';
 /** `close`: range for the closing price; `range`: expected low–high span. */
 export type TargetKind = keyof typeof RANGE_HALF_WIDTH;
 
+/**
+ * moneyFlow has weight 0: it is computed and shown but does not move the score.
+ * On the frozen evaluation set (docs/ACCURACY.md) it cost 2.4 pts of mean excess
+ * return and its standalone IC was within noise. Raise it only with a measured gain.
+ */
 export const RULE_WEIGHTS: Readonly<Record<RuleId, number>> = {
   trend: 15,
   longTrend: 10,
@@ -45,7 +50,7 @@ export const RULE_WEIGHTS: Readonly<Record<RuleId, number>> = {
   boll: 10,
   volume: 10,
   obv: 10,
-  moneyFlow: 10,
+  moneyFlow: 0,
   atr: 0,
 };
 
@@ -66,7 +71,7 @@ export const RULE_WEIGHTS_CHOP: Readonly<Record<RuleId, number>> = {
   boll: 15,
   volume: 10,
   obv: 10,
-  moneyFlow: 10,
+  moneyFlow: 0,
   atr: 0,
 };
 
