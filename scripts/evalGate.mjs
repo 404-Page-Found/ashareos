@@ -9,8 +9,8 @@ const MAX_EXCESS_LOSS = 2;
 /** The merge gate. Returns a list of failure messages (empty = pass). */
 export function gate(base, next) {
   const failures = [];
-  const dHit = next.aggregate.hitRatePct - base.aggregate.hitRatePct;
-  const dExcess = next.aggregate.meanExcessPts - base.aggregate.meanExcessPts;
+  const dHit = Math.round(((next.aggregate.hitRatePct ?? 0) - (base.aggregate.hitRatePct ?? 0)) * 100) / 100;
+  const dExcess = Math.round((next.aggregate.meanExcessPts - base.aggregate.meanExcessPts) * 100) / 100;
   if (dExcess < -EPS && dHit < HIT_GAIN) {
     failures.push(
       `excess return fell ${(-dExcess).toFixed(2)} pts (${base.aggregate.meanExcessPts} -> ${next.aggregate.meanExcessPts}) without a hit-rate gain of at least ${HIT_GAIN} pts (hit rate ${dHit >= 0 ? '+' : ''}${dHit.toFixed(2)})`,

@@ -33,7 +33,7 @@ npm run test:e2e
 - TypeScript 严格模式，不使用 `any`。
 - `src/shared` 里的代码必须是纯函数、不依赖 Electron 或 DOM，并有单元测试。指标必须是因果的（第 i 个值只依赖第 i 个及之前的输入）。
 - 修改或新增指标、规则、回测逻辑时，必须同时更新：单元测试、`zh-CN.json` 里的规则解释、README 的“方法论”一节。
-- 修改规则权重、规则逻辑或阈值（`src/shared/rules`、`src/shared/backtest.ts`）时，必须运行 `npm run eval -- --update` 并提交更新后的 `eval/baseline.json`，在 PR 描述中给出改动前后的命中率和超额收益。命中率没有提升而超额收益下降的改动不会被合并，详见 [docs/ACCURACY.md](docs/ACCURACY.md)。
+- 修改规则权重、规则逻辑或阈值（`src/shared/rules`、`src/shared/backtest.ts`）时，必须运行 `npm run eval -- --update` 并提交更新后的 `eval/baseline.json`，在 PR 描述中给出改动前后的命中率和超额收益。超额收益下降超过 0.05 个百分点且命中率提升不足 0.5 个百分点，或超额收益下降超过 2 个百分点的改动不会被合并，详见 [docs/ACCURACY.md](docs/ACCURACY.md)。
 - 新增 IPC 通道时，在 `src/shared/ipc.ts` 中同时更新类型约定和白名单，并在主进程的处理函数里校验所有参数——类型在运行时并不存在。
 - 所有界面文字都放进 `src/shared/i18n/locales/zh-CN.json`，不要写死在组件里。
 - 渲染进程不直接访问网络或 Node API。
