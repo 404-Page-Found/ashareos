@@ -10,9 +10,10 @@
  * See docs/ACCURACY.md for the protocol. Everything is deterministic: same
  * engine + same CSV snapshots give the same numbers.
  */
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gate } from './evalGate.mjs';
 import { build } from "esbuild";
 
@@ -30,13 +31,18 @@ async function loadEngine() {
     stdin: { contents: entry, resolveDir: root, sourcefile: 'eval-entry.ts', loader: 'ts' },
     bundle: true,
     platform: 'node',
-    format: 'cjs',
+    format: 'esm',
     write: false,
     logLevel: 'error',
   });
-  const module = { exports: {} };
-  new Function('module', 'exports', 'require', out.outputFiles[0].text)(module, module.exports, () => { throw new Error('unexpected require'); });
-  return module.exports;
+  const dir = mkdtempSync(join(tmpdir(), 'ashareos-eval-'));
+  try {
+    const file = join(dir, 'engine.mjs');
+    writeFileSync(file, out.outputFiles[0].text);
+    return await import(pathToFileURL(file).href);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function loadCsv(symbol) {
@@ -109,7 +115,7 @@ function table(result) {
   const a = result.aggregate;
   rows.push(['ALL', '', a.signals, a.hitRatePct, a.meanExcessPts, '', ''].map(String));
   const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));
-  return rows.map((r) => r.map((c, i) => c.padStart(widths[i])).join('  ')).join('\n');
+  return rows.map((r) => r.map((c, i) => c.padStart(widths[i] ?? 0)).join('  ')).join('\n');
 }
 
 const args = process.argv.slice(2);
