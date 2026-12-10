@@ -2,8 +2,12 @@ name: Release
 
 # Push a tag like v2026.12.4 (stable) or v2026.12.4-beta.1 (beta channel) whose version matches package.json.
 # Maintainers can also run this workflow manually (Actions > Release > Run workflow) and enter a tag.
-# If the tag does not exist, it is created (and pushed) at the commit of the selected branch once
-# validation passes. If it exists, its commit is released.
+# On dispatch, when package.json does not yet name the tag's version, the workflow bumps the versioned
+# files (package.json, package-lock.json, CHANGELOG.md) in a commit authored as 404-Page-Found through
+# the GitHub API and tags that commit instead, so no separate version PR is needed. A manually pushed
+# tag must still match package.json at its own commit; an existing tag is never moved or rewritten.
+# If the tag does not exist, it is created (and pushed) at the release commit once validation passes.
+# If it exists, its commit is released.
 # Installers and the electron-updater metadata (latest*.yml / beta*.yml) are uploaded to a draft
 # GitHub Release. It STAYS a draft: reviewing the generated notes and publishing are manual.
 # Auto-update only sees the new version once the release is published.
@@ -32,7 +36,7 @@ jobs:
       contents: write
     outputs:
       tag: ${{ inputs.tag || github.ref_name }}
-      sha: ${{ steps.commit.outputs.sha }}
+      sha: ${{ steps.resolve.outputs.sha }}
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
@@ -46,7 +50,7 @@ jobs:
             echo "Tag $TAG already exists; releasing its commit."
             echo "created=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Tag $TAG does not exist; it will be created at $GITHUB_SHA."
+            echo "Tag $TAG does not exist; it will be created at the resolved commit (after the version bump, when one is needed)."
             echo "created=true" >> "$GITHUB_OUTPUT"
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -54,6 +58,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Bump the versioned files from the dispatch tag
+        id: bump
+        # Dispatch only: a pushed tag already names its commit and cannot gain a bump.
+        # scripts/version-bump.mjs edits package.json, package-lock.json and
+        # CHANGELOG.md to the tag's version and commits the result through the
+        # GitHub API; it prints the input SHA unchanged when the version
+        # already matches, so a pre-bumped branch needs no extra commit.
+        if: steps.commit.outputs.created == 'true' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(node scripts/version-bump.mjs "$TAG" "${{ steps.commit.outputs.sha }}")" >> "$GITHUB_OUTPUT"
       - name: Tag must match package.json version
         run: |
           version="$(node -p "require('./package.json').version")"
@@ -65,11 +80,14 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Resolve the release commit
+        id: resolve
+        run: echo "sha=${{ steps.bump.outputs.sha || steps.commit.outputs.sha }}" >> "$GITHUB_OUTPUT"
       - name: Create the tag if it does not exist yet
         if: steps.commit.outputs.created == 'true'
-        run: |
-          git tag "$TAG"
-          git push origin "refs/tags/$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="${{ steps.resolve.outputs.sha }}"
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
