@@ -107,6 +107,11 @@ export class Updater {
 
   install(): void {
     if (this.options.disabledReason || this.status.state !== 'downloaded') return;
-    autoUpdater.quitAndInstall();
+    if (process.platform === 'win32') {
+      // Keep the NSIS wizard hidden and reopen the app after the update.
+      autoUpdater.quitAndInstall(true, true);
+    } else {
+      autoUpdater.quitAndInstall();
+    }
   }
 }

@@ -59,3 +59,37 @@ describe('Updater channel changes', () => {
     expect(updater.getStatus()).toEqual({ state: 'idle' });
   });
 });
+
+describe('Updater install', () => {
+  it.each([
+    ['win32', [true, true]],
+    ['darwin', []],
+    ['linux', []],
+  ] as const)('installs a downloaded update with the expected flags on %s', (platform, args) => {
+    vi.stubGlobal('process', Object.create(process, { platform: { value: platform } }));
+    try {
+      vi.mocked(autoUpdater.quitAndInstall).mockClear();
+      const updater = new Updater({ disabledReason: null, notify: () => undefined });
+      autoUpdater.emit('update-downloaded', { ...info('1.2.3'), downloadedFile: 'update' });
+      updater.install();
+      expect(autoUpdater.quitAndInstall).toHaveBeenCalledExactlyOnceWith(...args);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not install before an update has been downloaded', () => {
+    vi.mocked(autoUpdater.quitAndInstall).mockClear();
+    const updater = new Updater({ disabledReason: null, notify: () => undefined });
+    autoUpdater.emit('update-available', info('1.2.3'));
+    updater.install();
+    expect(vi.mocked(autoUpdater.quitAndInstall)).not.toHaveBeenCalled();
+  });
+
+  it('never installs when updates are disabled', () => {
+    vi.mocked(autoUpdater.quitAndInstall).mockClear();
+    const updater = new Updater({ disabledReason: 'portable', notify: () => undefined });
+    updater.install();
+    expect(vi.mocked(autoUpdater.quitAndInstall)).not.toHaveBeenCalled();
+  });
+});
