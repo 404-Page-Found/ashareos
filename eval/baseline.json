@@ -1,5 +1,7 @@
 {
   "horizon": 5,
+  "tuneShare": 0.7,
+  "splitDate": "2026-05-20",
   "symbols": [
     "SH600519",
     "SZ000001",
@@ -10,6 +12,210 @@
     "signals": 845,
     "hitRatePct": 51.95,
     "meanExcessPts": -3.06
+  },
+  "folds": {
+    "tune": {
+      "aggregate": {
+        "signals": 576,
+        "hitRatePct": 51.56,
+        "meanExcessProxyPts": -0.08
+      },
+      "perSymbol": {
+        "SH600519": {
+          "to": "2026-05-20",
+          "samples": 300,
+          "signals": 146,
+          "hitRatePct": 43.84,
+          "upFwdPts": -0.47,
+          "allFwdPts": -0.08,
+          "excessProxyPts": -0.38,
+          "avgErrorPct": 2.23,
+          "rangeCoveragePct": 59.67,
+          "ic": {
+            "trend": -0.098,
+            "longTrend": -0.233,
+            "macd": 0.055,
+            "rsi": -0.05,
+            "kdj": 0.097,
+            "boll": -0.021,
+            "volume": 0.079,
+            "obv": -0.042,
+            "moneyFlow": null,
+            "atr": null
+          }
+        },
+        "SZ000001": {
+          "to": "2026-05-20",
+          "samples": 300,
+          "signals": 134,
+          "hitRatePct": 59.7,
+          "upFwdPts": 0.39,
+          "allFwdPts": -0.01,
+          "excessProxyPts": 0.4,
+          "avgErrorPct": 1.7,
+          "rangeCoveragePct": 68,
+          "ic": {
+            "trend": 0.082,
+            "longTrend": 0.013,
+            "macd": 0.09,
+            "rsi": -0.04,
+            "kdj": -0.013,
+            "boll": 0.158,
+            "volume": -0.096,
+            "obv": 0.051,
+            "moneyFlow": null,
+            "atr": null
+          }
+        },
+        "SZ300750": {
+          "to": "2026-05-20",
+          "samples": 300,
+          "signals": 143,
+          "hitRatePct": 51.05,
+          "upFwdPts": 0.59,
+          "allFwdPts": 0.95,
+          "excessProxyPts": -0.36,
+          "avgErrorPct": 4.16,
+          "rangeCoveragePct": 63.33,
+          "ic": {
+            "trend": -0.062,
+            "longTrend": -0.028,
+            "macd": 0.064,
+            "rsi": 0.057,
+            "kdj": 0.109,
+            "boll": -0.107,
+            "volume": 0.024,
+            "obv": -0.047,
+            "moneyFlow": null,
+            "atr": null
+          }
+        },
+        "SH000001": {
+          "to": "2026-05-20",
+          "samples": 300,
+          "signals": 153,
+          "hitRatePct": 52.29,
+          "upFwdPts": 0.39,
+          "allFwdPts": 0.37,
+          "excessProxyPts": 0.01,
+          "avgErrorPct": 1.37,
+          "rangeCoveragePct": 58.67,
+          "ic": {
+            "trend": -0.083,
+            "longTrend": -0.157,
+            "macd": -0.041,
+            "rsi": 0.026,
+            "kdj": 0.016,
+            "boll": 0.031,
+            "volume": -0.1,
+            "obv": 0.029,
+            "moneyFlow": null,
+            "atr": null
+          }
+        }
+      }
+    },
+    "test": {
+      "aggregate": {
+        "signals": 265,
+        "hitRatePct": 52.45,
+        "meanExcessProxyPts": 0.03
+      },
+      "perSymbol": {
+        "SH600519": {
+          "from": "2026-05-21",
+          "samples": 132,
+          "signals": 68,
+          "hitRatePct": 57.35,
+          "upFwdPts": 1.18,
+          "allFwdPts": 0.7,
+          "excessProxyPts": 0.48,
+          "avgErrorPct": 2.45,
+          "rangeCoveragePct": 59.85,
+          "ic": {
+            "trend": 0.154,
+            "longTrend": 0.077,
+            "macd": 0.052,
+            "rsi": 0.244,
+            "kdj": -0.095,
+            "boll": 0.044,
+            "volume": -0.139,
+            "obv": 0.076,
+            "moneyFlow": 0.013,
+            "atr": null
+          }
+        },
+        "SZ000001": {
+          "from": "2026-05-21",
+          "samples": 132,
+          "signals": 62,
+          "hitRatePct": 43.55,
+          "upFwdPts": 0.46,
+          "allFwdPts": 0.73,
+          "excessProxyPts": -0.27,
+          "avgErrorPct": 2.15,
+          "rangeCoveragePct": 60.61,
+          "ic": {
+            "trend": -0.216,
+            "longTrend": -0.26,
+            "macd": 0.144,
+            "rsi": -0.083,
+            "kdj": 0.205,
+            "boll": 0.022,
+            "volume": -0.17,
+            "obv": -0.152,
+            "moneyFlow": -0.088,
+            "atr": null
+          }
+        },
+        "SZ300750": {
+          "from": "2026-05-21",
+          "samples": 132,
+          "signals": 71,
+          "hitRatePct": 60.56,
+          "upFwdPts": -2.08,
+          "allFwdPts": -2.37,
+          "excessProxyPts": 0.3,
+          "avgErrorPct": 4.79,
+          "rangeCoveragePct": 66.67,
+          "ic": {
+            "trend": 0.099,
+            "longTrend": 0.035,
+            "macd": -0.061,
+            "rsi": 0.022,
+            "kdj": 0.05,
+            "boll": 0.114,
+            "volume": 0.131,
+            "obv": 0.035,
+            "moneyFlow": -0.002,
+            "atr": null
+          }
+        },
+        "SH000001": {
+          "from": "2026-05-21",
+          "samples": 132,
+          "signals": 64,
+          "hitRatePct": 46.88,
+          "upFwdPts": -0.83,
+          "allFwdPts": -0.45,
+          "excessProxyPts": -0.39,
+          "avgErrorPct": 1.69,
+          "rangeCoveragePct": 56.82,
+          "ic": {
+            "trend": -0.135,
+            "longTrend": -0.265,
+            "macd": -0.099,
+            "rsi": -0.042,
+            "kdj": -0.096,
+            "boll": 0.027,
+            "volume": null,
+            "obv": -0.119,
+            "moneyFlow": null,
+            "atr": null
+          }
+        }
+      }
+    }
   },
   "perSymbol": {
     "SH600519": {

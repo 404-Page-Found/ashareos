@@ -8,3 +8,6 @@ coverage/
 .DS_Store
 .env
 .env.*
+
+# User-supplied local eval data (never committed; see docs/ACCURACY.md)
+eval/local/
