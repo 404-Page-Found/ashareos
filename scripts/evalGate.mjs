@@ -6,6 +6,50 @@ const HIT_GAIN = 0.5;
 /** …but never an excess-return loss larger than this many points. */
 const MAX_EXCESS_LOSS = 2;
 
+/**
+ * Whether two baselines cover the same symbol set. The gate only compares
+ * like with like: a dataset PR (docs/ACCURACY.md) changes the set, so its
+ * before/after aggregates are not comparable and --compare skips instead.
+ */
+export function sameUniverse(base, next) {
+  return JSON.stringify(base.symbols ?? null) === JSON.stringify(next.symbols ?? null);
+}
+
+/**
+ * Regression protection for dataset-changing PRs: when the symbol sets
+ * differ, compare only the symbols present in both baselines, with the same
+ * tolerances as the main gate. A dataset PR must not move the numbers of the
+ * symbols it keeps. Returns a {baseAgg, nextAgg, shared} pair for reporting.
+ */
+export function sharedAggregates(base, next) {
+  const keep = new Set(base.symbols ?? []);
+  const shared = (next.symbols ?? []).filter((s) => keep.has(s));
+  const agg = (result) => {
+    let signals = 0;
+    let hits = 0;
+    let excessSum = 0;
+    for (const s of shared) {
+      const v = result.perSymbol?.[s];
+      if (!v) return null;
+      signals += v.signals ?? 0;
+      if (v.hitRatePct !== null && v.hitRatePct !== undefined) hits += (v.hitRatePct / 100) * (v.signals ?? 0);
+      excessSum += v.excessPts ?? 0;
+    }
+    return {
+      signals,
+      hitRatePct: signals > 0 ? Math.round((hits / signals) * 10000) / 100 : null,
+      meanExcessPts: Math.round((excessSum / shared.length) * 100) / 100,
+    };
+  };
+  const baseAgg = agg(base);
+  const nextAgg = agg(next);
+  return {
+    shared,
+    baseAgg: baseAgg && { symbols: shared, aggregate: baseAgg },
+    nextAgg: nextAgg && { symbols: shared, aggregate: nextAgg },
+  };
+}
+
 /** The merge gate. Returns a list of failure messages (empty = pass). */
 export function gate(base, next) {
   const failures = [];

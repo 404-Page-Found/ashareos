@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gate } from '../../scripts/evalGate.mjs';
+import { gate, sameUniverse, sharedAggregates } from '../../scripts/evalGate.mjs';
 
 const result = (hitRatePct: number, meanExcessPts: number) => ({ aggregate: { signals: 800, hitRatePct, meanExcessPts } });
 
@@ -27,5 +27,51 @@ describe('accuracy merge gate', () => {
 
   it('ignores rounding noise', () => {
     expect(gate(result(52, -3), result(52, -3.04))).toEqual([]);
+  });
+});
+
+describe('sameUniverse', () => {
+  it('is true for the same symbol list', () => {
+    expect(sameUniverse({ ...result(50, -3), symbols: ['A', 'B'] }, { ...result(50, -3), symbols: ['A', 'B'] })).toBe(true);
+  });
+
+  it('is false when a dataset PR changes the symbol list', () => {
+    expect(sameUniverse({ ...result(50, -3), symbols: ['A'] }, { ...result(50, -3), symbols: ['A', 'B'] })).toBe(false);
+    expect(sameUniverse(result(50, -3), { ...result(50, -3), symbols: ['A'] })).toBe(false);
+  });
+});
+
+describe('sharedAggregates', () => {
+  const base = {
+    symbols: ['A', 'B'],
+    aggregate: { signals: 200, hitRatePct: 52, meanExcessPts: -1 },
+    perSymbol: {
+      A: { signals: 100, hitRatePct: 50, excessPts: -3 },
+      B: { signals: 100, hitRatePct: 54, excessPts: 1 },
+    },
+  };
+
+  it('recomputes aggregates over the shared symbols only', () => {
+    const next = {
+      symbols: ['A', 'B', 'C'],
+      aggregate: base.aggregate,
+      perSymbol: { ...base.perSymbol, C: { signals: 100, hitRatePct: 90, excessPts: 50 } },
+    };
+    const { shared, baseAgg, nextAgg } = sharedAggregates(base, next);
+    expect(shared).toEqual(['A', 'B']);
+    expect(nextAgg).toEqual(baseAgg);
+    expect(nextAgg!.aggregate.meanExcessPts).toBe(-1);
+    // and the shared aggregates still feed the gate: a kept-symbol regression fails
+    const worse = {
+      symbols: ['A', 'B', 'C'],
+      aggregate: base.aggregate,
+      perSymbol: {
+        A: { signals: 100, hitRatePct: 50, excessPts: -6 },
+        B: { signals: 100, hitRatePct: 54, excessPts: 1 },
+        C: { signals: 100, hitRatePct: 90, excessPts: 50 },
+      },
+    };
+    const check = sharedAggregates(base, worse);
+    expect(gate(check.baseAgg!, check.nextAgg!)).toHaveLength(1);
   });
 });
