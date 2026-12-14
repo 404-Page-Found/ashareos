@@ -51,6 +51,20 @@ jobs:
           git show "origin/${BASE_REF}:eval/baseline.json" > "$RUNNER_TEMP/base-baseline.json" || rm -f "$RUNNER_TEMP/base-baseline.json"
           npm run eval -- --compare "$RUNNER_TEMP/base-baseline.json"
 
+  synthetic-harness:
+    name: Synthetic harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Consistency check only (not market data); the merge gate lives in the Accuracy gate job.
+      - run: npm run eval:synthetic -- --check
+
   build:
     name: Build and smoke test (${{ matrix.os }})
     needs: check
