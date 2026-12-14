@@ -15,7 +15,7 @@ export function sameUniverse(base, next) {
   // Legacy baselines without a symbol list are comparable (the original set).
   if (base.symbols === undefined && next.symbols === undefined) return true;
   if (base.symbols === undefined || next.symbols === undefined) return false;
-  const norm = (xs) => JSON.stringify([...xs].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+  const norm = (xs) => JSON.stringify([...xs].sort((a, b) => a.localeCompare(b)));
   return norm(base.symbols) === norm(next.symbols);
 }
 
