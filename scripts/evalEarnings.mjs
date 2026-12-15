@@ -11,7 +11,9 @@
  *   - the trade decision is made after the close of T1 and filled at the next
  *     executable price, the open of T2 (never at the close that decided it);
  *   - entry is skipped when T2 is suspended or opens at the upper limit; exit
- *     at the open HORIZON bars after entry, deferred past limit-down days;
+ *     at the open HORIZON bars after entry, deferred until an executable open
+ *     when that day is suspended or limit-down (nominal 5-day holding period);
+ *     a trade whose exit runs out of data is excluded;
  *   - A-share costs (buy 0.13%, sell 0.18%), HORIZON = 5.
  *
  * Threshold selection happens on the tune fold only (decision date before
@@ -77,7 +79,8 @@ function collect(dataDir, priceLimit) {
       if (e >= bars.length) { counts.noFill++; continue; }
       if (bars[e].volume <= 0 || bars[e].open >= lUp(bars[e - 1].close, lim)) { counts.noFill++; continue; }
       let x = e + HORIZON;
-      while (x < bars.length && (bars[x].volume <= 0 || bars[x].open <= lDn(bars[x - 1].close, lim)) && x < e + HORIZON + 3) x++;
+      // Defer until an executable open (never record a suspended or limit-down open as the exit).
+      while (x < bars.length && (bars[x].volume <= 0 || bars[x].open <= lDn(bars[x - 1].close, lim))) x++;
       if (x >= bars.length) { counts.noFill++; continue; }
       trades.push({
         sym, type: ev.type ?? 'unknown', bars,
@@ -112,9 +115,11 @@ function report(dataDir, engine) {
   console.log(`holdout unconditional n=${hold.length} meanNet=${pct(mean(hold.map((t) => t.net)))}`);
 
   // Like-for-like portfolio comparison over the holdout calendar, after costs.
-  // Conventions: B&H and the engine are fully exposed (equal-weight across stocks).
+  // Conventions: B&H is fully exposed (equal-weight across stocks); the engine holds
+  // per its own signals (long-only, in cash when not bullish), so its exposure varies.
   // The signal portfolio is self-financing with SLOTS capital slots: each entry takes
-  // min(cash, equity/SLOTS), positions are marked independently and there is NO daily
+  // min(cash, equity/SLOTS), and an entry is skipped when available cash covers less
+  // than half of a full slot. Positions are marked independently and there is NO daily
   // rebalancing between them (an equal-split convention would imply cost-free daily
   // rebalancing). Cash earns 0%. Exposure is reported next to every return.
   const SLOTS = 5;
@@ -150,7 +155,7 @@ function report(dataDir, engine) {
   }
   console.log('holdout portfolio comparison (same dates/universe, after costs; exposure differs):');
   console.log(`  signal total=${pct(eq - 1)} invested=${(invested / cal.length * 100).toFixed(1)}% of ${cal.length} days, trades=${sel.length - skipped} (${skipped} skipped for cash), slots=${SLOTS} self-financing`);
-  console.log(`  engine  total=${pct(mean(engRets))} fully exposed (n=${engRets.length})`);
+  console.log(`  engine  total=${pct(mean(engRets))} holds per its own signals, long-only (n=${engRets.length})`);
   console.log(`  buy&hold total=${pct(mean(bhRets))} fully exposed (n=${bhRets.length})`);
   return { best, sel, hold, signalTotal: eq - 1 };
 }
