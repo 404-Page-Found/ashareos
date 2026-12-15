@@ -11,3 +11,6 @@ coverage/
 
 # User-supplied local eval data (never committed; see docs/ACCURACY.md)
 eval/local/
+
+# Local-only earnings-event benchmark data (never commit provider data)
+eval/local-earnings/
