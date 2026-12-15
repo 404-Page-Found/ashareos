@@ -22,6 +22,17 @@
  * returns) and a like-for-like portfolio comparison over the holdout calendar
  * against the engine and buy-and-hold with explicit exposure conventions.
  *
+ * Hardening:
+ *   - the tune fold excludes trades still open at HOLDOUT_START: a tune trade
+ *     whose exit lands inside the holdout would let holdout returns influence
+ *     the threshold choice. Purged trades are counted and reported;
+ *   - the portfolio comparison walks the UNION of trading days across all
+ *     symbols (a shared market calendar), not the first symbol's calendar;
+ *   - fills whose assumed price limit cannot be verified are flagged: ST
+ *     status is name- and time-dependent and invisible in OHLCV, so on a
+ *     symbol with an assumed 10% limit any fill that would be decided
+ *     differently under the 5% ST limit is marked.
+ *
  * Data is NEVER committed. Put provider CSVs (<SYM>.csv with
  * date,open,high,low,close,volume) and event files (<SYM>.events.json with
  * [{type,pubDate}]) in eval/local-earnings/ (gitignored) and confirm you are
@@ -87,18 +98,39 @@ function collect(dataDir, priceLimit) {
         reaction: bars[t1].close / bars[t1 - 1].close - 1,
         t1Date: bars[t1].date, eDate: bars[e].date, xDate: bars[x].date,
         net: (bars[x].open * (1 - SELL)) / (bars[e].open * (1 + BUY)) - 1,
+        // Unverifiable historical price limit: on a 10%-assumed symbol, an entry
+        // at >= +5% would be a limit-up open under ST rules (skipped), and an exit
+        // at <= -5% would be a limit-down open under ST rules (deferred).
+        limitFlag: Math.abs(lim - 0.1) < 1e-9
+          && (bars[e].open >= lUp(bars[e - 1].close, 0.05) || bars[x].open <= lDn(bars[x - 1].close, 0.05)),
       });
     }
   }
   return { syms, counts, trades };
 }
 
+/** Tune/holdout split; tune trades still open at the holdout start are purged. */
+function splitFolds(trades) {
+  const purged = trades.filter((t) => t.t1Date < HOLDOUT_START && t.xDate >= HOLDOUT_START);
+  const tune = trades.filter((t) => t.t1Date < HOLDOUT_START && t.xDate < HOLDOUT_START);
+  const hold = trades.filter((t) => t.t1Date >= HOLDOUT_START);
+  return { purged, tune, hold };
+}
+
+/** Shared market calendar: the union of trading days across all symbols. */
+function marketCalendar(barsBySym) {
+  const days = new Set();
+  for (const bars of Object.values(barsBySym)) for (const b of bars) days.add(b.date);
+  return [...days].sort((a, b) => a.localeCompare(b));
+}
+
 function report(dataDir, engine) {
   const { priceLimit, runBacktest, A_SHARE_COSTS } = engine;
   const { syms, counts, trades } = collect(dataDir, priceLimit);
-  const tune = trades.filter((t) => t.t1Date < HOLDOUT_START);
-  const hold = trades.filter((t) => t.t1Date >= HOLDOUT_START);
-  console.log(`events raw=${counts.raw} excluded(afterEnd=${counts.afterEnd}, beforeBars=${counts.beforeBars}, dedup=${counts.dup}, noFill=${counts.noFill}) measured=${trades.length} tune=${tune.length} holdout=${hold.length}`);
+  const { purged, tune, hold } = splitFolds(trades);
+  const flagN = (ts) => ts.filter((t) => t.limitFlag).length;
+  console.log(`events raw=${counts.raw} excluded(afterEnd=${counts.afterEnd}, beforeBars=${counts.beforeBars}, dedup=${counts.dup}, noFill=${counts.noFill}) measured=${trades.length} tune=${tune.length} holdout=${hold.length} purgedOpenIntoHoldout=${purged.length}`);
+  console.log(`price-limit flags (fill could differ if the stock was ST at the time; historical ST status unverified): tune=${flagN(tune)} holdout=${flagN(hold)}`);
   let best = null;
   console.log('tune fold (threshold selection only here):');
   for (const tau of TAU_CANDIDATES) {
@@ -123,7 +155,8 @@ function report(dataDir, engine) {
   // rebalancing between them (an equal-split convention would imply cost-free daily
   // rebalancing). Cash earns 0%. Exposure is reported next to every return.
   const SLOTS = 5;
-  const cal = loadBars(join(dataDir, `${syms[0]}.csv`)).map((b) => b.date).filter((d) => d >= HOLDOUT_START);
+  const barsBySym = Object.fromEntries(syms.map((s) => [s, loadBars(join(dataDir, `${s}.csv`))]));
+  const cal = marketCalendar(barsBySym).filter((d) => d >= HOLDOUT_START);
   let cash = 1, positions = [], eq = 1, invested = 0, skipped = 0;
   for (const day of cal) {
     for (const p of positions.filter((p) => p.xDate === day)) {
@@ -146,7 +179,7 @@ function report(dataDir, engine) {
   }
   const engRets = [], bhRets = [];
   for (const sym of syms) {
-    const bars = loadBars(join(dataDir, `${sym}.csv`));
+    const bars = barsBySym[sym];
     const rep = runBacktest(bars, { horizon: HORIZON, priceLimit: priceLimit(sym) }, A_SHARE_COSTS);
     const e2 = rep.equity.filter((p) => p.date >= HOLDOUT_START);
     if (e2.length > 5) engRets.push(e2[e2.length - 1].value / e2[0].value - 1);
@@ -209,6 +242,51 @@ function selfTest() {
       if (variant === 'planted' && !(m > 0.01)) throw new Error('planted continuation not recovered');
       if (variant === 'null' && !(m === null || Math.abs(m) < 0.02)) throw new Error('null case shows spurious effect');
     }
+    // Mechanics: fold purge, union calendar, ST-ambiguous fill flag.
+    const mdir = join(dir, 'mechanics');
+    mkdirSync(mdir);
+    const weekdays = (start, n) => {
+      const out = [];
+      let d = 0;
+      while (out.length < n) {
+        const dt = new Date(Date.UTC(...start) + d * 86400000);
+        if (dt.getUTCDay() !== 0 && dt.getUTCDay() !== 6) out.push(dt.toISOString().slice(0, 10));
+        d++;
+      }
+      return out;
+    };
+    const mkBars = (days, gaps = {}) => {
+      const bars = [];
+      let px = 10;
+      for (const day of days) {
+        const open = px * (gaps[day] ?? 1);
+        bars.push({ date: day, open, high: open, low: open, close: open, volume: 1e6 });
+        px = open;
+      }
+      return bars;
+    };
+    const writeSym = (dir2, sym, bars, events) => {
+      writeFileSync(join(dir2, `${sym}.csv`), 'date,open,high,low,close,volume\n' + bars.map((b) => `${b.date},${b.open.toFixed(4)},${b.high.toFixed(4)},${b.low.toFixed(4)},${b.close.toFixed(4)},${b.volume}`).join('\n'));
+      writeFileSync(join(dir2, `${sym}.events.json`), JSON.stringify(events));
+    };
+    const daysA = weekdays([2023, 10, 1], 65);
+    // A: one trade fully inside tune, one still open when the holdout starts (exit 2024-01-03).
+    writeSym(mdir, 'SH609200', mkBars(daysA), [{ type: 'quarterly', pubDate: '2023-11-06' }, { type: 'quarterly', pubDate: '2023-12-25' }]);
+    // B: a different calendar (one day missing, one extra day) and an entry that gaps +7%
+    // (taken under a 10% limit, skipped under a 5% ST limit, so it must be flagged).
+    const daysB = [...daysA.filter((d) => d !== '2023-11-15'), ...weekdays([2023, 10, 1], 66).slice(-1)];
+    writeSym(mdir, 'SH609201', mkBars(daysB, { '2024-01-17': 1.07 }), [{ type: 'quarterly', pubDate: '2024-01-15' }]);
+    const { trades: mTrades } = collect(mdir, () => null);
+    const { purged, tune: mTune, hold: mHold } = splitFolds(mTrades);
+    if (mTrades.length !== 3) throw new Error(`mechanics: expected 3 trades, got ${mTrades.length}`);
+    if (purged.length !== 1 || purged[0].sym !== 'SH609200' || purged[0].xDate < HOLDOUT_START) throw new Error('mechanics: tune trade open into holdout not purged');
+    if (mTune.length !== 1 || mTune[0].xDate >= HOLDOUT_START) throw new Error('mechanics: tune fold wrong');
+    if (mHold.length !== 1 || mHold[0].sym !== 'SH609201') throw new Error('mechanics: holdout fold wrong');
+    if (!mHold[0].limitFlag) throw new Error('mechanics: ST-ambiguous fill not flagged');
+    if (mTune[0].limitFlag || purged[0].limitFlag) throw new Error('mechanics: flat fills wrongly flagged');
+    const calUnion = marketCalendar({ SH609200: mkBars(daysA), SH609201: mkBars(daysB) });
+    if (calUnion.length !== 66 || !calUnion.includes('2023-11-15')) throw new Error('mechanics: calendar is not the union across symbols');
+    console.log('self-test mechanics: purge, union calendar and price-limit flags OK');
     console.log('self-test OK: planted effect recovered, null case clean');
   } finally {
     rmSync(dir, { recursive: true, force: true });
