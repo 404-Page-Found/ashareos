@@ -59,10 +59,16 @@
   }
 
   // Resolves the newest published release through GitHub's public API. Any
-  // failure keeps the links on the latest release page.
-  function fetchLatestTag(done) {
+  // failure keeps the links on the latest release page. The release is used
+  // as soon as at least one known installer is attached; links whose asset
+  // is missing (still uploading, or dropped from a later release) are hidden
+  // one by one instead of failing the whole page. The tag is only cached
+  // once every known installer is present, so a partially attached release
+  // is re-checked on the next view. Installers added under new names in a
+  // later release are ignored until the page learns them.
+  function fetchLatestRelease(done) {
     var cached = readCachedTag();
-    if (cached) return done(cached);
+    if (cached) return done({ tag: cached, names: null });
     if (!window.fetch) return done(null);
     fetch(LATEST_RELEASE_API, {
       headers: { Accept: "application/vnd.github+json" },
@@ -75,26 +81,28 @@
             if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+$/.test(tag)) {
               return done(null);
             }
-            // A release can be published before its assets finish attaching;
-            // only accept the tag once every installer exists.
             var files = packages(tag);
             var assets = Array.isArray(data.assets) ? data.assets : [];
             var names = {};
             for (var i = 0; i < assets.length; i++) {
               names[assets[i] && assets[i].name] = true;
             }
+            var matched = 0;
             for (var id in files) {
-              if (!names[files[id]]) return done(null);
+              if (names[files[id]]) matched++;
             }
-            try {
-              window.localStorage.setItem(
-                TAG_CACHE_KEY,
-                JSON.stringify({ tag: tag, at: Date.now() }),
-              );
-            } catch (error) {
-              // Caching is best-effort; the resolved tag still applies.
+            if (matched === 0) return done(null);
+            if (matched === Object.keys(files).length) {
+              try {
+                window.localStorage.setItem(
+                  TAG_CACHE_KEY,
+                  JSON.stringify({ tag: tag, at: Date.now() }),
+                );
+              } catch (error) {
+                // Caching is best-effort; the resolved tag still applies.
+              }
             }
-            done(tag);
+            done({ tag: tag, names: names });
           },
           function () {
             done(null);
@@ -107,21 +115,32 @@
     );
   }
 
-  // Points the install-section links at the resolved release: each download
-  // link and the filename shown under it.
-  function updateInstallCards(tag) {
-    var files = packages(tag);
+  function hasAsset(release, file) {
+    // A cached tag was only stored once every installer existed, so a null
+    // asset map means everything is present.
+    return !release.names || release.names[file] === true;
+  }
+
+  // Points the install-section links at the resolved release. A link whose
+  // asset is missing from the release is hidden rather than left pointing
+  // at a 404.
+  function updateInstallCards(release) {
+    var files = packages(release.tag);
     for (var id in files) {
       var anchor = document.getElementById(id);
       if (!anchor) continue;
-      anchor.href = assetUrl(tag, files[id]);
+      if (!hasAsset(release, files[id])) {
+        anchor.style.display = "none";
+        continue;
+      }
+      anchor.href = assetUrl(release.tag, files[id]);
       var code = anchor.parentNode
         ? anchor.parentNode.querySelector("code")
         : null;
       if (code) code.textContent = files[id];
     }
     var version = document.getElementById("install-version");
-    if (version) version.textContent = tag;
+    if (version) version.textContent = release.tag;
   }
 
   function detectOS() {
@@ -187,46 +206,71 @@
     label.textContent = text;
   }
 
-  function applyHero(tag, os, arm64) {
-    if (!tag) {
+  function applyHero(release, os, arm64) {
+    if (!release) {
       // The release could not be resolved; send the visitor to the release
       // page rather than leave a dead button.
       apply(LATEST_PAGE, "下载最新版本");
       return;
     }
+    var tag = release.tag;
     var files = packages(tag);
     if (os === "windows") {
+      if (!hasAsset(release, files["dl-win-x64"])) {
+        apply(LATEST_PAGE, "下载最新版本");
+        return;
+      }
       apply(assetUrl(tag, files["dl-win-x64"]), "下载 Windows 安装包");
     } else if (os === "macos") {
       if (arm64 === null) arm64 = isAppleSilicon();
       if (arm64 === null) arm64 = true; // Macs sold since late 2020 are Apple Silicon.
-      if (arm64) {
-        apply(
-          assetUrl(tag, files["dl-mac-arm64"]),
-          "下载 macOS 版（Apple 芯片）",
-        );
+      var wanted = arm64 ? "dl-mac-arm64" : "dl-mac-x64";
+      var other = arm64 ? "dl-mac-x64" : "dl-mac-arm64";
+      if (!hasAsset(release, files[wanted]) && hasAsset(release, files[other])) {
+        wanted = other; // Only the other architecture was published.
+      }
+      if (!hasAsset(release, files[wanted])) {
+        apply(LATEST_PAGE, "下载最新版本");
+        return;
+      }
+      if (wanted === "dl-mac-arm64") {
+        apply(assetUrl(tag, files[wanted]), "下载 macOS 版（Apple 芯片）");
       } else {
-        apply(assetUrl(tag, files["dl-mac-x64"]), "下载 macOS 版（Intel）");
+        apply(assetUrl(tag, files[wanted]), "下载 macOS 版（Intel）");
       }
     } else if (os === "linux") {
-      apply(assetUrl(tag, files["dl-linux-deb"]), "下载 Linux 版（.deb）");
+      // .deb first, AppImage when the .deb is absent.
+      var linuxPick = hasAsset(release, files["dl-linux-deb"])
+        ? "dl-linux-deb"
+        : hasAsset(release, files["dl-linux-appimage"])
+          ? "dl-linux-appimage"
+          : null;
+      if (!linuxPick) {
+        apply(LATEST_PAGE, "下载最新版本");
+        return;
+      }
+      if (linuxPick === "dl-linux-deb") {
+        apply(assetUrl(tag, files[linuxPick]), "下载 Linux 版（.deb）");
+      } else {
+        apply(assetUrl(tag, files[linuxPick]), "下载 Linux 版（AppImage）");
+      }
     }
     // Unknown or mobile: keep the default scroll-to-section behaviour.
   }
 
   var os = detectOS();
-  fetchLatestTag(function (tag) {
-    if (!tag) {
+  fetchLatestRelease(function (release) {
+    if (!release) {
       if (os) applyHero(null, os, null);
       return;
     }
-    updateInstallCards(tag);
+    updateInstallCards(release);
     if (os === "macos") {
       detectArm64(function (arm64) {
-        applyHero(tag, os, arm64);
+        applyHero(release, os, arm64);
       });
     } else if (os) {
-      applyHero(tag, os, null);
+      applyHero(release, os, null);
     }
   });
 })();
