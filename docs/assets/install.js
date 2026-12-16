@@ -1,10 +1,11 @@
 "use strict";
 // Points the hero button at the installer matching the visitor's OS and
-// architecture, and fills the install section with links to every installer
-// of the latest release. Detection runs entirely in the browser; nothing is
-// sent anywhere. When the platform cannot be detected, the hero button keeps
-// its default behaviour of scrolling to the install section, and when the
-// latest release cannot be resolved every link opens the latest release page.
+// architecture, and fills the install section from the latest release's
+// actual assets. Detection runs entirely in the browser; nothing is sent
+// anywhere. A direct download only happens when the OS and architecture are
+// detected unambiguously and the matching installer exists; anything
+// ambiguous, unsupported or missing sends the visitor to the install
+// section to choose, never to a different architecture or package type.
 (function () {
   var link = document.getElementById("hero-download");
   var label = document.getElementById("hero-download-label");
@@ -15,22 +16,34 @@
     "https://api.github.com/repos/404-Page-Found/ashareos/releases/latest";
   var LATEST_PAGE = RELEASES + "/latest";
 
-  // Asset filenames embed the version, so no version is hardcoded here. The
-  // page resolves the latest release at load time; until that lookup lands
-  // (or if it fails) every link opens the latest release page.
-  function packages(tag) {
-    var version = tag.slice(1);
-    var prefix = "AShareOS-" + version + "-";
-    return {
-      "dl-win-x64": prefix + "win-x64.exe",
-      "dl-win-portable": prefix + "portable-x64.exe",
-      "dl-mac-arm64": prefix + "mac-arm64.dmg",
-      "dl-mac-x64": prefix + "mac-x64.dmg",
-      "dl-mac-arm64-zip": prefix + "mac-arm64.zip",
-      "dl-mac-x64-zip": prefix + "mac-x64.zip",
-      "dl-linux-deb": prefix + "linux-amd64.deb",
-      "dl-linux-appimage": prefix + "linux-x86_64.AppImage",
-    };
+  // Official installer artifacts, by platform card. Only files matching one
+  // of these patterns are treated as installers; update metadata such as
+  // latest*.yml and *.blockmap never matches, and anything else in the
+  // release is left to the release page.
+  var CARDS = [
+    {
+      list: "dl-list-windows",
+      match: /AShareOS-.+-(win|portable)-[^/]+\.exe$/,
+      // Known installers, in display order; a known one missing from the
+      // release is shown as unavailable, and matching extras (such as a
+      // future ARM64 build) are appended automatically.
+      known: ["win-x64.exe", "portable-x64.exe"],
+    },
+    {
+      list: "dl-list-macos",
+      match: /AShareOS-.+-mac-[^/]+\.(dmg|zip)$/,
+      known: ["mac-arm64.dmg", "mac-x64.dmg", "mac-arm64.zip", "mac-x64.zip"],
+    },
+    {
+      list: "dl-list-linux",
+      match: /AShareOS-.+-linux-[^/]+\.(deb|rpm|AppImage)$/,
+      known: ["linux-amd64.deb", "linux-x86_64.AppImage"],
+    },
+  ];
+
+  // Asset names embed the version without the tag's leading "v".
+  function prefixFor(tag) {
+    return "AShareOS-" + tag.slice(1) + "-";
   }
 
   function assetUrl(tag, file) {
@@ -38,7 +51,9 @@
   }
 
   // The resolved tag is cached briefly so repeat views don't spend the
-  // visitor's unauthenticated API quota (60 requests/hour per IP).
+  // visitor's unauthenticated API quota (60 requests/hour per IP). It is
+  // only cached once every known installer is attached, so a release that
+  // is still uploading is re-checked on the next view.
   var TAG_CACHE_KEY = "ashareos-latest-release-tag";
   var TAG_CACHE_MS = 60 * 60 * 1000;
 
@@ -59,13 +74,7 @@
   }
 
   // Resolves the newest published release through GitHub's public API. Any
-  // failure keeps the links on the latest release page. The release is used
-  // as soon as at least one known installer is attached; links whose asset
-  // is missing (still uploading, or dropped from a later release) are hidden
-  // one by one instead of failing the whole page. The tag is only cached
-  // once every known installer is present, so a partially attached release
-  // is re-checked on the next view. Installers added under new names in a
-  // later release are ignored until the page learns them.
+  // failure keeps the static fallback content (links to the release page).
   function fetchLatestRelease(done) {
     var cached = readCachedTag();
     if (cached) return done({ tag: cached, names: null });
@@ -81,18 +90,26 @@
             if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+$/.test(tag)) {
               return done(null);
             }
-            var files = packages(tag);
+            var prefix = prefixFor(tag);
             var assets = Array.isArray(data.assets) ? data.assets : [];
             var names = {};
-            for (var i = 0; i < assets.length; i++) {
-              names[assets[i] && assets[i].name] = true;
-            }
             var matched = 0;
-            for (var id in files) {
-              if (names[files[id]]) matched++;
+            var knownTotal = 0;
+            var knownPresent = 0;
+            for (var i = 0; i < assets.length; i++) {
+              var name = assets[i] && assets[i].name;
+              if (typeof name !== "string") continue;
+              names[name] = true;
+              if (name.indexOf(prefix) === 0) matched++;
             }
             if (matched === 0) return done(null);
-            if (matched === Object.keys(files).length) {
+            for (var c = 0; c < CARDS.length; c++) {
+              for (var k = 0; k < CARDS[c].known.length; k++) {
+                knownTotal++;
+                if (names[prefix + CARDS[c].known[k]]) knownPresent++;
+              }
+            }
+            if (knownPresent === knownTotal) {
               try {
                 window.localStorage.setItem(
                   TAG_CACHE_KEY,
@@ -116,29 +133,96 @@
   }
 
   function hasAsset(release, file) {
-    // A cached tag was only stored once every installer existed, so a null
-    // asset map means everything is present.
+    // A cached tag was only stored once every known installer existed, so a
+    // null asset map means everything is present.
     return !release.names || release.names[file] === true;
   }
 
-  // Points the install-section links at the resolved release. A link whose
-  // asset is missing from the release is hidden rather than left pointing
-  // at a 404.
-  function updateInstallCards(release) {
-    var files = packages(release.tag);
-    for (var id in files) {
-      var anchor = document.getElementById(id);
-      if (!anchor) continue;
-      if (!hasAsset(release, files[id])) {
-        anchor.style.display = "none";
-        continue;
-      }
-      anchor.href = assetUrl(release.tag, files[id]);
-      var code = anchor.parentNode
-        ? anchor.parentNode.querySelector("code")
+  // Turns an installer filename suffix (after "AShareOS-<version>-") into a
+  // Chinese label: platform-independent tokens only, the card gives the OS.
+  function labelFor(suffix) {
+    var arch = /arm64|aarch64/i.test(suffix)
+      ? "ARM64"
+      : /x64|x86_64|amd64/i.test(suffix)
+        ? "x64"
         : null;
-      if (code) code.textContent = files[id];
+    if (/^portable-/.test(suffix)) {
+      return arch ? "便携版（" + arch + "）" : "便携版";
     }
+    if (/^win-/.test(suffix)) {
+      return arch ? "安装版（" + arch + "）" : "安装版";
+    }
+    if (/^mac-/.test(suffix)) {
+      var chip = /arm64/i.test(suffix)
+        ? "Apple 芯片"
+        : /x64/i.test(suffix)
+          ? "Intel"
+          : null;
+      var ext = /\.zip$/i.test(suffix) ? ".zip" : ".dmg";
+      return chip ? chip + "（" + ext + "）" : ext;
+    }
+    if (/\.deb$/i.test(suffix)) {
+      return arch ? ".deb（Debian / Ubuntu，" + arch + "）" : ".deb（Debian / Ubuntu）";
+    }
+    if (/\.rpm$/i.test(suffix)) {
+      return arch ? ".rpm（Fedora / openSUSE，" + arch + "）" : ".rpm（Fedora / openSUSE）";
+    }
+    if (/\.AppImage$/i.test(suffix)) {
+      return arch ? "AppImage（" + arch + "）" : "AppImage";
+    }
+    return suffix;
+  }
+
+  // Fills one platform card from the release assets: known installers in
+  // their fixed order (missing ones shown as unavailable), then any other
+  // matching installer the release added under a new name.
+  function updateCard(card, release) {
+    var list = document.getElementById(card.list);
+    if (!list) return;
+    var prefix = prefixFor(release.tag);
+    list.textContent = "";
+    var seen = {};
+    var extras = [];
+    if (release.names) {
+      for (var name in release.names) {
+        if (card.match.test(name) && name.indexOf(prefix) === 0) {
+          extras.push(name.slice(prefix.length));
+        }
+      }
+      extras.sort();
+    }
+    function addRow(suffix, present) {
+      if (seen[suffix]) return;
+      seen[suffix] = true;
+      var row = document.createElement("div");
+      if (present) {
+        var anchor = document.createElement("a");
+        anchor.href = assetUrl(release.tag, prefix + suffix);
+        anchor.textContent = labelFor(suffix);
+        row.appendChild(anchor);
+      } else {
+        var span = document.createElement("span");
+        span.className = "dl-missing";
+        span.textContent = labelFor(suffix) + "（暂缺）";
+        row.appendChild(span);
+      }
+      list.appendChild(row);
+    }
+    for (var k = 0; k < card.known.length; k++) {
+      var suffix = card.known[k];
+      if (!release.names) {
+        addRow(suffix, true);
+      } else {
+        addRow(suffix, hasAsset(release, prefix + suffix));
+      }
+    }
+    for (var e = 0; e < extras.length; e++) {
+      addRow(extras[e], true);
+    }
+  }
+
+  function updateInstallCards(release) {
+    for (var c = 0; c < CARDS.length; c++) updateCard(CARDS[c], release);
     var version = document.getElementById("install-version");
     if (version) version.textContent = release.tag;
   }
@@ -206,71 +290,58 @@
     label.textContent = text;
   }
 
+  function chooseLabel(os) {
+    if (os === "windows") return "选择 Windows 安装包";
+    if (os === "macos") return "选择 macOS 安装包";
+    if (os === "linux") return "选择 Linux 安装包";
+    return "选择安装包";
+  }
+
+  // Direct download only when the OS, the architecture and the package are
+  // unambiguous and the exact installer exists; otherwise the button sends
+  // the visitor to the install section to choose.
   function applyHero(release, os, arm64) {
+    var prefix = release ? prefixFor(release.tag) : "";
+    function direct(suffix, text) {
+      apply(assetUrl(release.tag, prefix + suffix), text);
+    }
+    function chooser() {
+      apply("#install", chooseLabel(os));
+    }
+    if (!os) return; // Unknown or mobile: keep the default chooser behaviour.
     if (!release) {
       // The release could not be resolved; send the visitor to the release
       // page rather than leave a dead button.
       apply(LATEST_PAGE, "下载最新版本");
       return;
     }
-    var tag = release.tag;
-    var files = packages(tag);
     if (os === "windows") {
-      if (!hasAsset(release, files["dl-win-x64"])) {
-        apply(LATEST_PAGE, "下载最新版本");
-        return;
-      }
-      apply(assetUrl(tag, files["dl-win-x64"]), "下载 Windows 安装包");
+      if (arm64 === null) return chooser(); // Architecture unknown.
+      if (arm64 === true) return chooser(); // No Windows ARM64 build.
+      if (!hasAsset(release, prefix + "win-x64.exe")) return chooser();
+      direct("win-x64.exe", "下载 Windows 安装包（x64）");
     } else if (os === "macos") {
       if (arm64 === null) arm64 = isAppleSilicon();
-      if (arm64 === null) arm64 = true; // Macs sold since late 2020 are Apple Silicon.
-      var wanted = arm64 ? "dl-mac-arm64" : "dl-mac-x64";
-      var other = arm64 ? "dl-mac-x64" : "dl-mac-arm64";
-      if (!hasAsset(release, files[wanted]) && hasAsset(release, files[other])) {
-        wanted = other; // Only the other architecture was published.
-      }
-      if (!hasAsset(release, files[wanted])) {
-        apply(LATEST_PAGE, "下载最新版本");
-        return;
-      }
-      if (wanted === "dl-mac-arm64") {
-        apply(assetUrl(tag, files[wanted]), "下载 macOS 版（Apple 芯片）");
-      } else {
-        apply(assetUrl(tag, files[wanted]), "下载 macOS 版（Intel）");
-      }
+      if (arm64 === null) return chooser(); // Chip unknown: pick in the list.
+      var suffix = arm64 ? "mac-arm64.dmg" : "mac-x64.dmg";
+      if (!hasAsset(release, prefix + suffix)) return chooser();
+      direct(suffix, arm64 ? "下载 macOS 版（Apple 芯片）" : "下载 macOS 版（Intel）");
     } else if (os === "linux") {
-      // .deb first, AppImage when the .deb is absent.
-      var linuxPick = hasAsset(release, files["dl-linux-deb"])
-        ? "dl-linux-deb"
-        : hasAsset(release, files["dl-linux-appimage"])
-          ? "dl-linux-appimage"
-          : null;
-      if (!linuxPick) {
-        apply(LATEST_PAGE, "下载最新版本");
-        return;
-      }
-      if (linuxPick === "dl-linux-deb") {
-        apply(assetUrl(tag, files[linuxPick]), "下载 Linux 版（.deb）");
-      } else {
-        apply(assetUrl(tag, files[linuxPick]), "下载 Linux 版（AppImage）");
-      }
+      // .deb and AppImage serve different distros and the distro cannot be
+      // detected from a browser, so Linux always chooses from the list.
+      chooser();
     }
-    // Unknown or mobile: keep the default scroll-to-section behaviour.
   }
 
   var os = detectOS();
-  fetchLatestRelease(function (release) {
-    if (!release) {
-      if (os) applyHero(null, os, null);
-      return;
-    }
-    updateInstallCards(release);
-    if (os === "macos") {
-      detectArm64(function (arm64) {
-        applyHero(release, os, arm64);
-      });
-    } else if (os) {
-      applyHero(release, os, null);
-    }
+  function arm64For(os, done) {
+    if (os === "windows" || os === "macos") return detectArm64(done);
+    done(null);
+  }
+  arm64For(os, function (arm64) {
+    fetchLatestRelease(function (release) {
+      if (release) updateInstallCards(release);
+      applyHero(release, os, arm64);
+    });
   });
 })();

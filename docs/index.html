@@ -51,8 +51,9 @@
       .badge{display:inline-block;padding:2px 10px;border:1px solid var(--border);border-radius:12px;font-size:12px;color:var(--muted)}
       .disclaimer{background:var(--warn-bg);color:var(--warn-text);border-left:4px solid var(--warn-edge);border-radius:6px;padding:12px 18px;margin:22px 0 36px}
       .disclaimer h2{margin:0 0 2px;font-size:1rem}.disclaimer p{margin:0;font-size:.92rem}
-      .dllinks{display:flex;flex-direction:column;gap:10px;align-items:flex-start;margin:0 0 8px}
-      .dllinks .button{padding:8px 18px;font-size:.95rem}
+      .dl-list{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin:0 0 8px}
+      .dl-list .dl-missing{color:var(--muted)}
+      .dl-note{color:var(--muted);font-size:.85rem;margin:0}
       .shot{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:8px}
       section{margin:44px 0}
       section>h2{font-size:1.5rem;margin:0 0 14px;color:#fff}
@@ -106,31 +107,28 @@
         </aside>
         <section aria-labelledby="install" id="install-section">
           <h2 id="install">安装</h2>
-          <p>上方按钮会自动检测你的系统并下载对应安装包；以下列出全部安装包（当前版本 <span id="install-version">见发布页</span>）。</p>
+          <p>上方按钮会按你的系统推荐安装包；以下列出全部安装包（当前版本 <span id="install-version">见发布页</span>）。</p>
           <div class="grid">
             <div class="card">
               <h3>Windows</h3>
-              <p class="dllinks">
-                <a class="button" id="dl-win-x64" href="https://github.com/404-Page-Found/ashareos/releases/latest">安装版（x64，推荐）</a>
-                <a id="dl-win-portable" href="https://github.com/404-Page-Found/ashareos/releases/latest">便携版（x64，免安装）</a>
-              </p>
-              <p>安装版支持自动更新；便携版解压即用，不写系统。</p>
+              <div class="dl-list" id="dl-list-windows">
+                <div><a href="https://github.com/404-Page-Found/ashareos/releases/latest">安装版与便携版（见发布页）</a></div>
+              </div>
+              <p class="dl-note">安装版支持自动更新；便携版解压即用，不写系统。</p>
             </div>
             <div class="card">
               <h3>macOS</h3>
-              <p class="dllinks">
-                <a class="button" id="dl-mac-arm64" href="https://github.com/404-Page-Found/ashareos/releases/latest">Apple 芯片（.dmg）</a>
-                <a id="dl-mac-x64" href="https://github.com/404-Page-Found/ashareos/releases/latest">Intel（.dmg）</a>
-              </p>
-              <p>备用压缩包：<a id="dl-mac-arm64-zip" href="https://github.com/404-Page-Found/ashareos/releases/latest">Apple 芯片 .zip</a> · <a id="dl-mac-x64-zip" href="https://github.com/404-Page-Found/ashareos/releases/latest">Intel .zip</a></p>
+              <div class="dl-list" id="dl-list-macos">
+                <div><a href="https://github.com/404-Page-Found/ashareos/releases/latest">.dmg 与 .zip（见发布页）</a></div>
+              </div>
+              <p class="dl-note">按芯片选择：Apple 芯片（M 系列）或 Intel。</p>
             </div>
             <div class="card">
               <h3>Linux</h3>
-              <p class="dllinks">
-                <a class="button" id="dl-linux-deb" href="https://github.com/404-Page-Found/ashareos/releases/latest">.deb（Debian / Ubuntu）</a>
-                <a id="dl-linux-appimage" href="https://github.com/404-Page-Found/ashareos/releases/latest">AppImage（x86_64）</a>
-              </p>
-              <p>其他发行版用 AppImage：赋予执行权限后直接运行。</p>
+              <div class="dl-list" id="dl-list-linux">
+                <div><a href="https://github.com/404-Page-Found/ashareos/releases/latest">.deb 与 AppImage（见发布页）</a></div>
+              </div>
+              <p class="dl-note">Debian / Ubuntu 用 .deb；其他发行版用 AppImage，赋予执行权限后直接运行。</p>
             </div>
           </div>
           <p>历史版本、更新说明与校验信息见<a href="https://github.com/404-Page-Found/ashareos/releases">发布页</a>。</p>
