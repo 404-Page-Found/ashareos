@@ -60,76 +60,65 @@
   function readCachedTag() {
     try {
       var entry = JSON.parse(window.localStorage.getItem(TAG_CACHE_KEY));
-      if (
-        entry &&
-        /^v\d+\.\d+\.\d+$/.test(entry.tag) &&
-        Date.now() - entry.at < TAG_CACHE_MS
-      ) {
-        return entry.tag;
-      }
+      var fresh = entry && Date.now() - entry.at < TAG_CACHE_MS;
+      if (fresh && /^v\d+\.\d+\.\d+$/.test(entry.tag)) return entry.tag;
     } catch (error) {
       // Storage can be unavailable (private mode); fall through to the API.
     }
     return null;
   }
 
+  function cacheTag(tag) {
+    try {
+      window.localStorage.setItem(
+        TAG_CACHE_KEY,
+        JSON.stringify({ tag: tag, at: Date.now() }),
+      );
+    } catch (error) {
+      // Caching is best-effort; the resolved tag still applies.
+    }
+  }
+
+  // Validates the API payload and collects the asset names. Returns null
+  // unless the release tag is well-formed and at least one asset carries
+  // the release's own filename prefix.
+  function acceptRelease(data) {
+    var tag = data?.tag_name;
+    if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+$/.test(tag)) return null;
+    var prefix = prefixFor(tag);
+    var assets = Array.isArray(data.assets) ? data.assets : [];
+    var names = {};
+    var matched = false;
+    for (var asset of assets) {
+      if (typeof asset?.name !== "string") continue;
+      names[asset.name] = true;
+      if (asset.name.startsWith(prefix)) matched = true;
+    }
+    if (!matched) return null;
+    var allKnown = CARDS.every(function (card) {
+      return card.known.every(function (suffix) {
+        return names[prefix + suffix];
+      });
+    });
+    if (allKnown) cacheTag(tag);
+    return { tag: tag, names: names };
+  }
+
   // Resolves the newest published release through GitHub's public API. Any
   // failure keeps the static fallback content (links to the release page).
-  function fetchLatestRelease(done) {
+  async function fetchLatestRelease() {
     var cached = readCachedTag();
-    if (cached) return done({ tag: cached, names: null });
-    if (!window.fetch) return done(null);
-    fetch(LATEST_RELEASE_API, {
-      headers: { Accept: "application/vnd.github+json" },
-    }).then(
-      function (response) {
-        if (!response.ok) return done(null);
-        response.json().then(
-          function (data) {
-            var tag = data && data.tag_name;
-            if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+$/.test(tag)) {
-              return done(null);
-            }
-            var prefix = prefixFor(tag);
-            var assets = Array.isArray(data.assets) ? data.assets : [];
-            var names = {};
-            var matched = 0;
-            var knownTotal = 0;
-            var knownPresent = 0;
-            for (var i = 0; i < assets.length; i++) {
-              var name = assets[i] && assets[i].name;
-              if (typeof name !== "string") continue;
-              names[name] = true;
-              if (name.indexOf(prefix) === 0) matched++;
-            }
-            if (matched === 0) return done(null);
-            for (var c = 0; c < CARDS.length; c++) {
-              for (var k = 0; k < CARDS[c].known.length; k++) {
-                knownTotal++;
-                if (names[prefix + CARDS[c].known[k]]) knownPresent++;
-              }
-            }
-            if (knownPresent === knownTotal) {
-              try {
-                window.localStorage.setItem(
-                  TAG_CACHE_KEY,
-                  JSON.stringify({ tag: tag, at: Date.now() }),
-                );
-              } catch (error) {
-                // Caching is best-effort; the resolved tag still applies.
-              }
-            }
-            done({ tag: tag, names: names });
-          },
-          function () {
-            done(null);
-          },
-        );
-      },
-      function () {
-        done(null);
-      },
-    );
+    if (cached) return { tag: cached, names: null };
+    if (!window.fetch) return null;
+    try {
+      var response = await fetch(LATEST_RELEASE_API, {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!response.ok) return null;
+      return acceptRelease(await response.json());
+    } catch (error) {
+      return null;
+    }
   }
 
   function hasAsset(release, file) {
@@ -138,39 +127,69 @@
     return !release.names || release.names[file] === true;
   }
 
+  function archOf(suffix) {
+    if (/arm64|aarch64/i.test(suffix)) return "ARM64";
+    if (/x64|x86_64|amd64/i.test(suffix)) return "x64";
+    return null;
+  }
+
+  function labelWindows(suffix) {
+    var arch = archOf(suffix);
+    var kind = suffix.startsWith("portable-") ? "便携版" : "安装版";
+    return arch ? kind + "（" + arch + "）" : kind;
+  }
+
+  function labelMac(suffix) {
+    var ext = suffix.endsWith(".zip") ? ".zip" : ".dmg";
+    if (/arm64/i.test(suffix)) return "Apple 芯片（" + ext + "）";
+    if (/x64/i.test(suffix)) return "Intel（" + ext + "）";
+    return ext;
+  }
+
+  function labelLinux(suffix) {
+    var arch = archOf(suffix);
+    var tail = arch ? "，" + arch : "";
+    if (suffix.endsWith(".deb")) return ".deb（Debian / Ubuntu" + tail + "）";
+    if (suffix.endsWith(".rpm")) return ".rpm（Fedora / openSUSE" + tail + "）";
+    return arch ? "AppImage（" + arch + "）" : "AppImage";
+  }
+
   // Turns an installer filename suffix (after "AShareOS-<version>-") into a
   // Chinese label: platform-independent tokens only, the card gives the OS.
   function labelFor(suffix) {
-    var arch = /arm64|aarch64/i.test(suffix)
-      ? "ARM64"
-      : /x64|x86_64|amd64/i.test(suffix)
-        ? "x64"
-        : null;
-    if (/^portable-/.test(suffix)) {
-      return arch ? "便携版（" + arch + "）" : "便携版";
-    }
-    if (/^win-/.test(suffix)) {
-      return arch ? "安装版（" + arch + "）" : "安装版";
-    }
-    if (/^mac-/.test(suffix)) {
-      var chip = /arm64/i.test(suffix)
-        ? "Apple 芯片"
-        : /x64/i.test(suffix)
-          ? "Intel"
-          : null;
-      var ext = /\.zip$/i.test(suffix) ? ".zip" : ".dmg";
-      return chip ? chip + "（" + ext + "）" : ext;
-    }
-    if (/\.deb$/i.test(suffix)) {
-      return arch ? ".deb（Debian / Ubuntu，" + arch + "）" : ".deb（Debian / Ubuntu）";
-    }
-    if (/\.rpm$/i.test(suffix)) {
-      return arch ? ".rpm（Fedora / openSUSE，" + arch + "）" : ".rpm（Fedora / openSUSE）";
-    }
-    if (/\.AppImage$/i.test(suffix)) {
-      return arch ? "AppImage（" + arch + "）" : "AppImage";
-    }
+    if (suffix.startsWith("mac-")) return labelMac(suffix);
+    if (suffix.startsWith("linux-")) return labelLinux(suffix);
+    if (suffix.endsWith(".exe")) return labelWindows(suffix);
     return suffix;
+  }
+
+  function addRow(list, release, prefix, suffix, present) {
+    var row = document.createElement("div");
+    if (present) {
+      var anchor = document.createElement("a");
+      anchor.href = assetUrl(release.tag, prefix + suffix);
+      anchor.textContent = labelFor(suffix);
+      row.appendChild(anchor);
+    } else {
+      var span = document.createElement("span");
+      span.className = "dl-missing";
+      span.textContent = labelFor(suffix) + "（暂缺）";
+      row.appendChild(span);
+    }
+    list.appendChild(row);
+  }
+
+  function extrasFor(card, release, prefix) {
+    var extras = [];
+    if (!release.names) return extras;
+    for (var name in release.names) {
+      if (card.match.test(name) && name.startsWith(prefix)) {
+        extras.push(name.slice(prefix.length));
+      }
+    }
+    return extras.sort(function (a, b) {
+      return a.localeCompare(b);
+    });
   }
 
   // Fills one platform card from the release assets: known installers in
@@ -182,47 +201,18 @@
     var prefix = prefixFor(release.tag);
     list.textContent = "";
     var seen = {};
-    var extras = [];
-    if (release.names) {
-      for (var name in release.names) {
-        if (card.match.test(name) && name.indexOf(prefix) === 0) {
-          extras.push(name.slice(prefix.length));
-        }
-      }
-      extras.sort();
-    }
-    function addRow(suffix, present) {
-      if (seen[suffix]) return;
+    for (var suffix of card.known) {
       seen[suffix] = true;
-      var row = document.createElement("div");
-      if (present) {
-        var anchor = document.createElement("a");
-        anchor.href = assetUrl(release.tag, prefix + suffix);
-        anchor.textContent = labelFor(suffix);
-        row.appendChild(anchor);
-      } else {
-        var span = document.createElement("span");
-        span.className = "dl-missing";
-        span.textContent = labelFor(suffix) + "（暂缺）";
-        row.appendChild(span);
-      }
-      list.appendChild(row);
+      addRow(list, release, prefix, suffix, hasAsset(release, prefix + suffix));
     }
-    for (var k = 0; k < card.known.length; k++) {
-      var suffix = card.known[k];
-      if (!release.names) {
-        addRow(suffix, true);
-      } else {
-        addRow(suffix, hasAsset(release, prefix + suffix));
-      }
-    }
-    for (var e = 0; e < extras.length; e++) {
-      addRow(extras[e], true);
+    for (var extra of extrasFor(card, release, prefix)) {
+      if (seen[extra]) continue;
+      addRow(list, release, prefix, extra, true);
     }
   }
 
   function updateInstallCards(release) {
-    for (var c = 0; c < CARDS.length; c++) updateCard(CARDS[c], release);
+    for (var card of CARDS) updateCard(card, release);
     var version = document.getElementById("install-version");
     if (version) version.textContent = release.tag;
   }
@@ -290,24 +280,39 @@
     label.textContent = text;
   }
 
-  function chooseLabel(os) {
-    if (os === "windows") return "选择 Windows 安装包";
-    if (os === "macos") return "选择 macOS 安装包";
-    if (os === "linux") return "选择 Linux 安装包";
-    return "选择安装包";
+  // Sends the hero button to the install section, with the label naming the
+  // detected OS so the visitor knows the choice is theirs to make.
+  function chooser(os) {
+    if (os === "windows") return apply("#install", "选择 Windows 安装包");
+    if (os === "macos") return apply("#install", "选择 macOS 安装包");
+    if (os === "linux") return apply("#install", "选择 Linux 安装包");
+    apply("#install", "选择安装包");
+  }
+
+  function heroWindows(release, prefix, arm64) {
+    // Only x64 builds exist; an unknown or ARM64 architecture chooses.
+    if (arm64 !== false || !hasAsset(release, prefix + "win-x64.exe")) {
+      return chooser("windows");
+    }
+    apply(
+      assetUrl(release.tag, prefix + "win-x64.exe"),
+      "下载 Windows 安装包（x64）",
+    );
+  }
+
+  function heroMac(release, prefix, arm64) {
+    var chip = arm64 === null ? isAppleSilicon() : arm64;
+    if (chip === null) return chooser("macos"); // Chip unknown: pick in the list.
+    var suffix = chip ? "mac-arm64.dmg" : "mac-x64.dmg";
+    if (!hasAsset(release, prefix + suffix)) return chooser("macos");
+    var text = chip ? "下载 macOS 版（Apple 芯片）" : "下载 macOS 版（Intel）";
+    apply(assetUrl(release.tag, prefix + suffix), text);
   }
 
   // Direct download only when the OS, the architecture and the package are
   // unambiguous and the exact installer exists; otherwise the button sends
   // the visitor to the install section to choose.
   function applyHero(release, os, arm64) {
-    var prefix = release ? prefixFor(release.tag) : "";
-    function direct(suffix, text) {
-      apply(assetUrl(release.tag, prefix + suffix), text);
-    }
-    function chooser() {
-      apply("#install", chooseLabel(os));
-    }
     if (!os) return; // Unknown or mobile: keep the default chooser behaviour.
     if (!release) {
       // The release could not be resolved; send the visitor to the release
@@ -315,33 +320,27 @@
       apply(LATEST_PAGE, "下载最新版本");
       return;
     }
-    if (os === "windows") {
-      if (arm64 === null) return chooser(); // Architecture unknown.
-      if (arm64 === true) return chooser(); // No Windows ARM64 build.
-      if (!hasAsset(release, prefix + "win-x64.exe")) return chooser();
-      direct("win-x64.exe", "下载 Windows 安装包（x64）");
-    } else if (os === "macos") {
-      if (arm64 === null) arm64 = isAppleSilicon();
-      if (arm64 === null) return chooser(); // Chip unknown: pick in the list.
-      var suffix = arm64 ? "mac-arm64.dmg" : "mac-x64.dmg";
-      if (!hasAsset(release, prefix + suffix)) return chooser();
-      direct(suffix, arm64 ? "下载 macOS 版（Apple 芯片）" : "下载 macOS 版（Intel）");
-    } else if (os === "linux") {
-      // .deb and AppImage serve different distros and the distro cannot be
-      // detected from a browser, so Linux always chooses from the list.
-      chooser();
-    }
+    var prefix = prefixFor(release.tag);
+    if (os === "windows") return heroWindows(release, prefix, arm64);
+    if (os === "macos") return heroMac(release, prefix, arm64);
+    // Linux: .deb and AppImage serve different distros and the distro cannot
+    // be detected from a browser, so Linux always chooses from the list.
+    chooser(os);
   }
 
-  var os = detectOS();
-  function arm64For(os, done) {
-    if (os === "windows" || os === "macos") return detectArm64(done);
-    done(null);
-  }
-  arm64For(os, function (arm64) {
-    fetchLatestRelease(function (release) {
+  function start(os, arm64) {
+    fetchLatestRelease().then(function (release) {
       if (release) updateInstallCards(release);
       applyHero(release, os, arm64);
     });
-  });
+  }
+
+  var os = detectOS();
+  if (os === "windows" || os === "macos") {
+    detectArm64(function (arm64) {
+      start(os, arm64);
+    });
+  } else {
+    start(os, null);
+  }
 })();
