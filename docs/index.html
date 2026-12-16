@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
     <title>AShareOS — 开源的 A 股技术指标规则预测桌面应用</title>
     <meta name="description" content="AShareOS 是一款开源、本地运行的桌面应用：用公开透明的技术指标规则，为 A 股股票和主要指数给出方向判断、目标区间与回测。仅供学习研究，不构成投资建议。" />
     <style>
@@ -15,6 +16,7 @@
       .up{color:var(--up)}.dn{color:var(--dn)}
       nav{display:flex;align-items:center;gap:22px;padding:14px 0;border-bottom:1px solid var(--border);font-size:14px;flex-wrap:wrap}
       nav .brand{font-size:17px;font-weight:700;color:#fff;margin-right:auto;text-decoration:none}
+      .brand-icon{width:26px;height:26px;border-radius:6px;vertical-align:-6px;margin-right:9px}
       nav a{color:var(--muted);text-decoration:none}nav a:hover{color:#fff}
       .ticker{background:var(--panel2);border-bottom:1px solid var(--border);overflow:hidden;white-space:nowrap;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:13px}
       .ticker .track{display:inline-flex;padding:7px 0;animation:scroll 40s linear infinite}
@@ -49,6 +51,9 @@
       .badge{display:inline-block;padding:2px 10px;border:1px solid var(--border);border-radius:12px;font-size:12px;color:var(--muted)}
       .disclaimer{background:var(--warn-bg);color:var(--warn-text);border-left:4px solid var(--warn-edge);border-radius:6px;padding:12px 18px;margin:22px 0 36px}
       .disclaimer h2{margin:0 0 2px;font-size:1rem}.disclaimer p{margin:0;font-size:.92rem}
+      .dl-list{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin:0 0 8px}
+      .dl-list .dl-missing{color:var(--muted)}
+      .dl-note{color:var(--muted);font-size:.85rem;margin:0}
       .shot{display:block;width:100%;height:auto;border:1px solid var(--border);border-radius:8px}
       section{margin:44px 0}
       section>h2{font-size:1.5rem;margin:0 0 14px;color:#fff}
@@ -63,10 +68,10 @@
   <body>
     <div class="wrap">
       <nav>
-        <a class="brand" href="#">AShareOS</a>
+        <a class="brand" href="#"><img class="brand-icon" src="assets/icon.png" alt="" width="26" height="26" />AShareOS</a>
         <a href="#features">功能</a>
         <a href="#screens">界面</a>
-        <a href="https://github.com/404-Page-Found/ashareos/releases">下载</a>
+        <a href="#install">下载</a>
         <a href="https://github.com/404-Page-Found/ashareos#readme">文档</a>
         <a href="https://github.com/404-Page-Found/ashareos">GitHub</a>
       </nav>
@@ -89,7 +94,7 @@
               <div class="stats"><div><small>综合得分</small>+38</div><div><small>置信度</small>64%</div><div><small>目标区间</small>3,402–3,497</div></div>
             </div>
             <div class="actions">
-              <a class="button primary" href="https://github.com/404-Page-Found/ashareos/releases">查看发布版本</a>
+              <a class="button primary" id="hero-download" href="#install"><span id="hero-download-label">选择安装包</span></a>
               <a class="button" href="https://github.com/404-Page-Found/ashareos">GitHub 仓库</a>
               <a class="button" href="https://github.com/404-Page-Found/ashareos#readme">使用文档</a>
             </div>
@@ -100,6 +105,34 @@
           <h2>风险提示</h2>
           <p>AShareOS 的所有预测结果均由公开的技术指标规则机械计算得出，仅用于学习与研究，不构成任何投资建议、要约或收益承诺。技术指标无法预知未来，历史回测表现不代表未来结果。行情数据来自第三方公开接口，可能存在延迟、缺失或错误。股市有风险，投资需谨慎；据此操作，风险自担。</p>
         </aside>
+        <section aria-labelledby="install" id="install-section">
+          <h2 id="install">安装</h2>
+          <p>上方按钮会按你的系统推荐安装包；以下列出全部安装包（当前版本 <span id="install-version">见发布页</span>）。</p>
+          <div class="grid">
+            <div class="card">
+              <h3>Windows</h3>
+              <div class="dl-list" id="dl-list-windows">
+                <div><a href="https://github.com/404-Page-Found/ashareos/releases/latest">安装版与便携版（见发布页）</a></div>
+              </div>
+              <p class="dl-note">安装版支持自动更新；便携版解压即用，不写系统。</p>
+            </div>
+            <div class="card">
+              <h3>macOS</h3>
+              <div class="dl-list" id="dl-list-macos">
+                <div><a href="https://github.com/404-Page-Found/ashareos/releases/latest">.dmg 与 .zip（见发布页）</a></div>
+              </div>
+              <p class="dl-note">按芯片选择：Apple 芯片（M 系列）或 Intel。</p>
+            </div>
+            <div class="card">
+              <h3>Linux</h3>
+              <div class="dl-list" id="dl-list-linux">
+                <div><a href="https://github.com/404-Page-Found/ashareos/releases/latest">.deb 与 AppImage（见发布页）</a></div>
+              </div>
+              <p class="dl-note">Debian / Ubuntu 用 .deb；其他发行版用 AppImage，赋予执行权限后直接运行。</p>
+            </div>
+          </div>
+          <p>历史版本、更新说明与校验信息见<a href="https://github.com/404-Page-Found/ashareos/releases">发布页</a>。</p>
+        </section>
         <img class="shot" src="assets/dashboard.png" width="2536" height="1520" alt="AShareOS 预测看板：顶部是风险提示，下方显示方向判断、综合得分、置信度、目标收盘价区间，以及每条规则的触发原因" />
         <section aria-labelledby="features">
           <h2 id="features">功能</h2>
@@ -176,5 +209,6 @@
         <p>本项目与东方财富、腾讯及任何交易所、券商均无关联。仅供学习研究，不构成投资建议。</p>
       </footer>
     </div>
+    <script src="assets/install.js" defer></script>
   </body>
 </html>
