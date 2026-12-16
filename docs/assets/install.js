@@ -117,6 +117,7 @@
       if (!response.ok) return null;
       return acceptRelease(await response.json());
     } catch (error) {
+      // Network or JSON failure: the static release-page links stay in place.
       return null;
     }
   }
@@ -219,9 +220,7 @@
 
   function detectOS() {
     var platform =
-      (navigator.userAgentData && navigator.userAgentData.platform) ||
-      navigator.platform ||
-      "";
+      navigator.userAgentData?.platform || navigator.platform || "";
     var ua = navigator.userAgent || "";
     if (/iphone|ipad|ipod|android/i.test(ua)) return null;
     if (/windows/i.test(platform) || /windows/i.test(ua)) return "windows";
@@ -235,10 +234,7 @@
   }
 
   function detectArm64(done) {
-    if (
-      navigator.userAgentData &&
-      navigator.userAgentData.getHighEntropyValues
-    ) {
+    if (navigator.userAgentData?.getHighEntropyValues) {
       navigator.userAgentData.getHighEntropyValues(["architecture"]).then(
         function (values) {
           if (values.architecture === "arm") return done(true);
@@ -271,6 +267,7 @@
       if (/intel|amd|radeon|nvidia/i.test(renderer)) return false;
       return null;
     } catch (error) {
+      // Renderer probing is best-effort; unknown means the chooser.
       return null;
     }
   }
@@ -329,10 +326,15 @@
   }
 
   function start(os, arm64) {
-    fetchLatestRelease().then(function (release) {
-      if (release) updateInstallCards(release);
-      applyHero(release, os, arm64);
-    });
+    fetchLatestRelease().then(
+      function (release) {
+        if (release) updateInstallCards(release);
+        applyHero(release, os, arm64);
+      },
+      function () {
+        applyHero(null, os, arm64);
+      },
+    );
   }
 
   var os = detectOS();
