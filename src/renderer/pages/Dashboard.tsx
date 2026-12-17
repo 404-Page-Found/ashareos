@@ -1,6 +1,7 @@
 import { t, tDynamic } from '../../shared/i18n';
 import { MIN_BARS } from '../../shared/rules/engine';
 import type { Direction } from '../../shared/rules/engine';
+import { isMarketRelativePrediction } from '../../shared/rules/marketRelative';
 import { HORIZON_OPTIONS } from '../../shared/settings';
 import { isAShare, priceDigits } from '../../shared/symbols';
 import type { AppContext } from '../App';
@@ -85,6 +86,12 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
         </section>
       )}
 
+      {settings.predictor === 'marketRelative' && analysis && analysis.predictor === 'rules' && (
+        <p className="notice warn" role="status">
+          {t('dashboard.challengerFallback')}
+        </p>
+      )}
+
       {!hasBars(bars) || !analysis ? (
         <section className="panel">
           <BarsGate selected={selected} bars={bars} />
@@ -128,6 +135,30 @@ export function DashboardPage({ ctx }: { ctx: AppContext }) {
                 {t('dashboard.scoreHint', { threshold: prediction.directionThreshold, regime: t(`regime.${prediction.regime}`) })}
               </span>
             </div>
+            {isMarketRelativePrediction(prediction) && (
+              <div className="card wide">
+                <span className="card-label">
+                  {t('dashboard.challengerTitle')} · {t('dashboard.challengerBadge')}
+                </span>
+                <span className="card-value">
+                  {fmtPct(prediction.expected.totalPct)}
+                  <span className="card-sub">
+                    {' '}
+                    {t('dashboard.challengerDecomposition', {
+                      market: fmtPct(prediction.expected.marketPct),
+                      excess: fmtPct(prediction.expected.excessPct),
+                    })}
+                  </span>
+                </span>
+                <span className="card-hint">
+                  {t('dashboard.challengerHint', {
+                    benchmark: prediction.benchmark.symbol,
+                    n: prediction.horizon,
+                    train: prediction.trainSamples,
+                  })}
+                </span>
+              </div>
+            )}
             <div className="card">
               <span className="card-label">{t('dashboard.confidence')}</span>
               <span className="card-value">

@@ -142,6 +142,23 @@ export function SettingsPage({ ctx, updateStatus }: { ctx: AppContext; updateSta
         </div>
       </section>
 
+      <section className="panel" aria-labelledby="set-predictor">
+        <h2 id="set-predictor">{t('settings.predictor')}</h2>
+        <p className="muted small">{t('settings.predictorHint')}</p>
+        <div className="segmented" data-testid="predictor-selector">
+          {(['rules', 'marketRelative'] as const).map((id) => (
+            <button
+              key={id}
+              className={settings.predictor === id ? 'active' : undefined}
+              aria-pressed={settings.predictor === id}
+              onClick={() => void updateSettings({ predictor: id })}
+            >
+              {t(`settings.predictorOption.${id}`)}
+            </button>
+          ))}
+        </div>
+      </section>
+
       <section className="panel" aria-labelledby="set-preclose">
         <h2 id="set-preclose">{t('settings.preClose')}</h2>
         <p className="muted small">{t('settings.preCloseHint')}</p>

@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   providerPriority: ['tencent', 'eastmoney', 'csv'],
   disabledProviders: ['eastmoney'],
   horizon: 5,
+  predictor: 'rules',
   preClose: {
     enabled: false,
     target: 'nextClose',
@@ -53,6 +54,7 @@ export function sanitizeSettings(input: unknown, base: Settings = DEFAULT_SETTIN
     providerPriority: priority,
     disabledProviders: disabled,
     horizon: oneOf(raw.horizon, HORIZON_OPTIONS, base.horizon),
+    predictor: oneOf(raw.predictor, ['rules', 'marketRelative'] as const, base.predictor),
     preClose: {
       enabled: typeof pre.enabled === 'boolean' ? pre.enabled : base.preClose.enabled,
       target: oneOf(pre.target, ['nextClose', 'nextRange'] as const, base.preClose.target),

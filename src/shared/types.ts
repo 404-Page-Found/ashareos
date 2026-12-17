@@ -89,6 +89,8 @@ export type ThemeSetting = 'system' | 'light' | 'dark';
 export type UpdateChannel = 'latest' | 'beta';
 /** What the realtime prediction range describes for the next session. */
 export type PreCloseTarget = 'nextClose' | 'nextRange';
+/** Prediction engine: the deterministic rule engine (default) or the experimental market-relative challenger. */
+export type PredictorId = 'rules' | 'marketRelative';
 
 export interface Settings {
   providerPriority: ProviderId[];
@@ -96,6 +98,8 @@ export interface Settings {
   disabledProviders: ProviderId[];
   /** Prediction horizon in trading days. */
   horizon: number;
+  /** Which predictor produces the dashboard forecast. */
+  predictor: PredictorId;
   /** Realtime mode (stored under this key for compatibility with saved settings). */
   preClose: {
     enabled: boolean;

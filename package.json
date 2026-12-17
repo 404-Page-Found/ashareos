@@ -24,6 +24,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "node scripts/eval.mjs",
+    "eval:market-relative": "node scripts/evalMarketRelative.mjs",
     "eval:synthetic": "node scripts/evalSynthetic.mjs",
     "test:e2e": "npm run build && playwright test",
     "smoke": "playwright test",

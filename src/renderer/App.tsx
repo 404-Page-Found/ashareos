@@ -10,7 +10,7 @@ import { priceDigits } from '../shared/symbols';
 import { changeClass, fmtPct, fmtPrice } from './format';
 import { UpdateBanner } from './components/UpdateBanner';
 import { Sparkline, errorMessage } from './components/common';
-import { useBars, useNow, useQuotes, useSparklines, useUpdateStatus } from './hooks';
+import { useBars, useBenchmarkBars, useNow, useQuotes, useSparklines, useUpdateStatus } from './hooks';
 import type { BarsState } from './hooks';
 import { BacktestPage } from './pages/Backtest';
 import { DashboardPage } from './pages/Dashboard';
@@ -113,6 +113,7 @@ function Shell({ boot }: { boot: Boot }) {
   const quotes = useQuotes(symbols, settings.refreshSeconds, priorityKey);
   const sparks = useSparklines(symbols, priorityKey);
   const bars = useBars(selected?.symbol ?? null, `${priorityKey}:${barsVersion}`);
+  const benchmark = useBenchmarkBars(selected?.symbol ?? null, settings.predictor === 'marketRelative', priorityKey);
 
   const quoteMap = useMemo(() => new Map((quotes?.quotes ?? []).map((quote) => [quote.symbol, quote])), [quotes]);
   const selectedQuote = selected ? quoteMap.get(selected.symbol) : undefined;
@@ -124,10 +125,11 @@ function Shell({ boot }: { boot: Boot }) {
       name: selected.name,
       bars: bars.result.bars,
       quote: selectedQuote,
+      benchmark: benchmark.symbol && benchmark.bars ? { symbol: benchmark.symbol, bars: benchmark.bars } : null,
       settings,
       now,
     });
-  }, [selected, bars.result, selectedQuote, settings, now]);
+  }, [selected, bars.result, selectedQuote, benchmark, settings, now]);
 
   const context: AppContext = {
     appInfo: boot.appInfo,

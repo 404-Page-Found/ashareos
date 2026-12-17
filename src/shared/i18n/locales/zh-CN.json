@@ -124,7 +124,12 @@
     "realtimeInTradingHours": "当前处于交易时段（北京时间）：使用的是盘中最新价，结果随行情更新。",
     "realtimeInTradingHoursNoQuote": "当前处于交易时段（北京时间），但暂无可用的盘中行情；有可用行情时，结果随行情更新。",
     "realtimeOutOfTradingHours": "当前不在交易时段（北京时间），结果仅供参考：盘中数据不完整，休市后等同于按当日收盘价计算。",
-    "preCloseNoQuote": "当前没有可用的盘中最新价，本次按最近一个完整交易日（{date}）的收盘数据计算。"
+    "preCloseNoQuote": "当前没有可用的盘中最新价，本次按最近一个完整交易日（{date}）的收盘数据计算。",
+    "challengerFallback": "市场相对模型当前不可用（无基准数据、历史不足或实时模式），已回退到规则引擎。",
+    "challengerTitle": "预期收益",
+    "challengerBadge": "实验",
+    "challengerDecomposition": "基准 {market} ＋ 超额 {excess}",
+    "challengerHint": "基准 {benchmark} · 未来 {n} 个交易日 · 训练样本 {train} 个；估计优势小于近期预测误差时保持中性"
   },
   "direction": {
     "up": "看涨",
@@ -314,6 +319,12 @@
     "moveUp": "上移 {name}",
     "moveDown": "下移 {name}",
     "horizon": "默认预测周期",
+    "predictor": "预测引擎",
+    "predictorHint": "市场相对模型把预测拆成“基准指数的涨跌”和“个股相对基准的超额涨跌”，用历史数据滚动拟合的小模型给出判断，并以近期实际预测误差校准置信度和目标区间；仍在实验阶段，默认关闭。基准数据不可用时会回退到规则引擎。",
+    "predictorOption": {
+      "rules": "规则引擎（默认）",
+      "marketRelative": "市场相对模型（实验）"
+    },
     "preClose": "实时模式",
     "preCloseEnable": "启用实时模式",
     "preCloseHint": "启用后，用盘中最新价作为当日临时收盘价，预测下一交易日。全天可用，只适用于沪深京市场的标的。",

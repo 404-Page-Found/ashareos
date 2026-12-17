@@ -7,7 +7,7 @@
  * leak future data.
  */
 import { MIN_BARS, RULE_WEIGHTS, computeIndicators, evaluateAt } from './rules/engine';
-import type { Direction, PredictOptions, RuleId } from './rules/engine';
+import type { Direction, PredictOptions, Prediction, RuleId } from './rules/engine';
 import { computeRuleMetrics } from './ruleMetrics';
 import type { RuleMetrics, RuleSample } from './ruleMetrics';
 import { isAShare, kindOf } from './symbols';
@@ -42,6 +42,9 @@ export interface BacktestReport {
   /** Per-rule measurements over the scored bars: IC, hit rate, score buckets, confidence calibration. */
   ruleMetrics: RuleMetrics;
 }
+
+/** Custom per-bar predictor, e.g. the market-relative challenger; defaults to the rule engine. */
+export type PredictAt = (i: number) => Prediction | null;
 
 export interface TradingCosts {
   /** Fraction of the traded value charged on entry. */
@@ -103,9 +106,15 @@ function canSellAtOpen(bars: readonly Bar[], k: number, priceLimit: number | nul
  * (zero volume) cannot fill. Down and neutral calls keep the strategy flat, as
  * A-shares cannot be shorted by most accounts. Costs are charged on entry and exit.
  */
-export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs: TradingCosts = A_SHARE_COSTS): BacktestReport {
+export function runBacktest(
+  bars: readonly Bar[],
+  options: PredictOptions,
+  costs: TradingCosts = A_SHARE_COSTS,
+  predictAt?: PredictAt,
+): BacktestReport {
   const { horizon } = options;
   const ind = computeIndicators(bars);
+  const engineAt: PredictAt = predictAt ?? ((i: number) => evaluateAt(bars, ind, i, options));
   const byDirection: BacktestReport['byDirection'] = {
     up: { count: 0, hits: 0 },
     down: { count: 0, hits: 0 },
@@ -121,7 +130,7 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
   const ruleSamples: RuleSample[] = [];
 
   for (let i = start; i + horizon < bars.length; i++) {
-    const prediction = evaluateAt(bars, ind, i, options);
+    const prediction = engineAt(i);
     if (!prediction) continue;
     const base = bars[i]!.close;
     const future = bars[i + horizon]!;
@@ -158,7 +167,7 @@ export function runBacktest(bars: readonly Bar[], options: PredictOptions, costs
     let i = start;
     while (i + 1 < bars.length) {
       const entry = i + 1;
-      const prediction = evaluateAt(bars, ind, i, options);
+      const prediction = engineAt(i);
       if (
         prediction?.direction !== 'up' ||
         entry + horizon >= bars.length ||
