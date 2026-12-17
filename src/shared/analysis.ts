@@ -6,15 +6,18 @@ import { completedBars, isInTradingHours, liveCutoffDate, mergeLiveBar, toChinaT
 import type { LiveMerge } from './preclose';
 import { MIN_BARS, computeIndicators, evaluateAt } from './rules/engine';
 import type { IndicatorSet, Prediction, TargetKind } from './rules/engine';
+import { predictMarketRelative } from './rules/marketRelative';
 import { isAShare, priceLimit } from './symbols';
-import type { Bar, Quote, Settings } from './types';
+import type { Bar, PredictorId, Quote, Settings } from './types';
 
 export interface AnalysisInput {
   symbol: string;
   name: string;
   bars: readonly Bar[];
   quote: Quote | undefined;
-  settings: Pick<Settings, 'horizon' | 'preClose'>;
+  /** Benchmark series for the market-relative challenger, when one was fetched. */
+  benchmark?: { symbol: string; bars: readonly Bar[] } | null;
+  settings: Pick<Settings, 'horizon' | 'preClose' | 'predictor'>;
   now: Date;
 }
 
@@ -23,6 +26,10 @@ export interface Analysis {
   bars: Bar[];
   indicators: IndicatorSet | null;
   prediction: Prediction | null;
+  /** The predictor that produced `prediction` (the challenger falls back to the rule engine). */
+  predictor: PredictorId;
+  /** Benchmark behind a market-relative prediction; null when the rule engine produced it. */
+  benchmarkSymbol: string | null;
   horizon: number;
   targetKind: TargetKind;
   preClose: {
@@ -55,15 +62,23 @@ export function analyse(input: AnalysisInput): Analysis {
   const targetKind: TargetKind = enabled && settings.preClose.target === 'nextRange' ? 'range' : 'close';
 
   const indicators = bars.length > 0 ? computeIndicators(bars) : null;
-  const prediction =
-    indicators && bars.length >= MIN_BARS
-      ? evaluateAt(bars, indicators, bars.length - 1, { horizon, targetKind, priceLimit: priceLimit(input.symbol, input.name) })
+  const limit = priceLimit(input.symbol, input.name);
+  // The challenger runs in standard mode only: realtime mode merges a
+  // provisional quote bar that has no same-date benchmark bar to align to.
+  const challenger =
+    settings.predictor === 'marketRelative' && !merge && input.benchmark && input.benchmark.bars.length >= MIN_BARS
+      ? predictMarketRelative(bars, input.benchmark.bars, { horizon, targetKind, priceLimit: limit, benchmarkSymbol: input.benchmark.symbol })
       : null;
+  const prediction =
+    challenger ??
+    (indicators && bars.length >= MIN_BARS ? evaluateAt(bars, indicators, bars.length - 1, { horizon, targetKind, priceLimit: limit }) : null);
 
   return {
     bars,
     indicators,
     prediction,
+    predictor: challenger ? 'marketRelative' : 'rules',
+    benchmarkSymbol: challenger ? input.benchmark!.symbol : null,
     horizon,
     targetKind,
     preClose: { supported, enabled, inTradingHours: isInTradingHours(now), merge },

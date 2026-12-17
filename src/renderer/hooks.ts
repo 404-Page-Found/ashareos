@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { BarsResult, QuotesResult, UpdateStatus } from '../shared/types';
+import { MIN_BARS } from '../shared/rules/engine';
+import { benchmarkCandidates } from '../shared/rules/marketRelative';
+import type { Bar, BarsResult, QuotesResult, UpdateStatus } from '../shared/types';
 import { api } from './api';
 
 const BARS_REFRESH_MS = 5 * 60_000;
@@ -80,6 +82,56 @@ export function useBars(symbol: string | null, refreshKey: string): BarsState {
 
   const current = symbol !== null && state?.symbol === symbol ? state : null;
   return { result: current?.result ?? null, error: current?.error ?? null, loading: symbol !== null && current === null };
+}
+
+export interface BenchmarkState {
+  symbol: string | null;
+  bars: Bar[] | null;
+  loading: boolean;
+}
+
+/**
+ * Benchmark series for the market-relative challenger: tries the
+ * board-appropriate candidates in order and uses the first with enough
+ * history. symbol null means no usable benchmark; the analysis falls back to
+ * the rule engine.
+ */
+export function useBenchmarkBars(symbol: string | null, enabled: boolean, refreshKey: string): BenchmarkState {
+  const [state, setState] = useState<{ forSymbol: string; symbol: string | null; bars: Bar[] | null } | null>(null);
+
+  useEffect(() => {
+    if (!symbol || !enabled) return;
+    const candidates = benchmarkCandidates(symbol);
+    if (candidates.length === 0) {
+      setState({ forSymbol: symbol, symbol: null, bars: null });
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      for (const candidate of candidates) {
+        try {
+          const result = await api.invoke('data:bars', candidate);
+          if (cancelled) return;
+          if (result.bars.length >= MIN_BARS) {
+            setState({ forSymbol: symbol, symbol: candidate, bars: result.bars });
+            return;
+          }
+        } catch {
+          // Try the next candidate.
+        }
+      }
+      if (!cancelled) setState({ forSymbol: symbol, symbol: null, bars: null });
+    };
+    void load();
+    const timer = setInterval(() => void load(), BARS_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [symbol, enabled, refreshKey]);
+
+  const current = symbol !== null && state?.forSymbol === symbol ? state : null;
+  return { symbol: current?.symbol ?? null, bars: current?.bars ?? null, loading: enabled && symbol !== null && current === null };
 }
 
 /** Current time, refreshed often enough to track the trading-hours status. */
