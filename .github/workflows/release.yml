@@ -4,9 +4,10 @@ name: Release
 # Maintainers can also run this workflow manually (Actions > Release > Run workflow) and enter a tag.
 # If the tag does not exist, it is created (and pushed) at the commit of the selected branch once
 # validation passes. If it exists, its commit is released.
-# Installers and the electron-updater metadata (latest*.yml / beta*.yml) are uploaded to a draft
-# GitHub Release. It STAYS a draft: reviewing the generated notes and publishing are manual.
-# Auto-update only sees the new version once the release is published.
+# Installers and the electron-updater metadata (latest*.yml / beta*.yml) are uploaded to the
+# GitHub Release, which starts as a draft so auto-update never sees a version before its files
+# exist. The publish job publishes it once every platform build has uploaded its installers:
+# publishing is the default, with no manual step in the path.
 on:
   push:
     tags: ['v*']
@@ -142,3 +143,31 @@ jobs:
         run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ github.token }}
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # Publishing is the default. This job runs only after every matrix build
+    # succeeded, so the release goes live with all of its installers and
+    # update metadata attached and auto-update never sees an empty version.
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --json assets --jq '.assets | length')"
+          if [ "$assets" -eq 0 ]; then
+            echo "::error::Release $TAG has no attached installers; refusing to publish it empty."
+            exit 1
+          fi
+          if [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "false" ]; then
+            echo "Release $TAG is already published with $assets assets; nothing to do."
+            exit 0
+          fi
+          gh release edit "$TAG" --draft=false
+          echo "Published $TAG with $assets assets."
